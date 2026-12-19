@@ -33,6 +33,11 @@ public final class MinecraftLauncher {
     }
 
     MinecraftLauncher(Path cacheDirectory, URI manifestUri, URI assetsUri, Platform platform) {
+        this(cacheDirectory, manifestUri, assetsUri, platform, LoaderCatalog.defaultEndpoints(), OptiFineCatalog.BMCLAPI);
+    }
+
+    MinecraftLauncher(Path cacheDirectory, URI manifestUri, URI assetsUri, Platform platform,
+                      Map<Loader, URI> loaderEndpoints, URI optiFineApi) {
         this.cacheDirectory = Objects.requireNonNull(cacheDirectory, "cacheDirectory").toAbsolutePath().normalize();
         this.manifestUri = manifestUri;
         this.store = new ArtifactStore(HttpClient.newBuilder()
@@ -41,8 +46,8 @@ public final class MinecraftLauncher {
                 .build());
         this.installer = new Installer(this.cacheDirectory, store, assetsUri, platform);
         this.platform = platform;
-        this.loaders = new LoaderCatalog(this.cacheDirectory, store);
-        this.optiFine = new OptiFineCatalog(this.cacheDirectory, store, OptiFineCatalog.BMCLAPI);
+        this.loaders = new LoaderCatalog(this.cacheDirectory, store, loaderEndpoints);
+        this.optiFine = new OptiFineCatalog(this.cacheDirectory, store, optiFineApi);
         this.thirdParty = new ThirdPartyInstaller(store, installer);
     }
 

@@ -27,10 +27,25 @@ final class LoaderCatalog {
 
     private final Path cache;
     private final ArtifactStore store;
+    private final Map<Loader, URI> endpoints;
 
     LoaderCatalog(Path cache, ArtifactStore store) {
+        this(cache, store, Map.of(
+                Loader.FABRIC, URI.create(FABRIC), Loader.QUILT, URI.create(QUILT),
+                Loader.FORGE, URI.create(FORGE), Loader.NEOFORGE, URI.create(NEOFORGE),
+                Loader.LITELOADER, URI.create(LITELOADER)));
+    }
+
+    LoaderCatalog(Path cache, ArtifactStore store, Map<Loader, URI> endpoints) {
         this.cache = cache;
         this.store = store;
+        this.endpoints = Map.copyOf(endpoints);
+    }
+
+    static Map<Loader, URI> defaultEndpoints() {
+        return Map.of(Loader.FABRIC, URI.create(FABRIC), Loader.QUILT, URI.create(QUILT),
+                Loader.FORGE, URI.create(FORGE), Loader.NEOFORGE, URI.create(NEOFORGE),
+                Loader.LITELOADER, URI.create(LITELOADER));
     }
 
     List<String> versions(Loader loader, String minecraft) throws IOException, InterruptedException {
@@ -38,7 +53,7 @@ final class LoaderCatalog {
         return switch (loader) {
             case FABRIC, QUILT -> {
                 String json = cachedOrRemote(loader.name() + "/" + minecraft + "/versions.json",
-                        meta(loader) + minecraft, true);
+                        endpoint(loader).resolve(minecraft), true);
                 var entries = Metadata.parse(json, LoaderEntry[].class, loader + " versions");
                 var versions = new ArrayList<String>();
                 for (LoaderEntry entry : entries) {
@@ -52,10 +67,10 @@ final class LoaderCatalog {
     }
 
     private List<String> mavenVersions(Loader loader, String minecraft) throws IOException, InterruptedException {
-        String repository = repository(loader);
+        URI repository = endpoint(loader);
         String mavenPath = mavenDirectory(loader, minecraft);
         String metadata = cachedOrRemote(loader.name() + "/" + mavenPath + "/maven-metadata.xml",
-                repository + mavenPath + "/maven-metadata.xml", true);
+                repository.resolve(mavenPath + "/maven-metadata.xml"), true);
         String prefix = minecraft + "-";
         if (loader == Loader.NEOFORGE && !minecraft.equals("1.20.1")) {
             if (!minecraft.matches("[0-9]+\\.[0-9]+(?:\\.[0-9]+)?")) {
@@ -86,7 +101,7 @@ final class LoaderCatalog {
             return liteProfile(minecraft, version, libraries);
         }
         String json = cachedOrRemote(loader.name() + "/" + minecraft + "/" + version + ".json",
-                meta(loader) + minecraft + "/" + version + "/profile/json", false);
+                endpoint(loader).resolve(minecraft + "/" + version + "/profile/json"), false);
         return Metadata.parse(json, Metadata.Client.class, loader + " profile");
     }
 
@@ -103,7 +118,7 @@ final class LoaderCatalog {
         String file = artifact + "-" + versionOnMaven + "-installer.jar";
         String relative = directory + "/" + versionOnMaven + "/" + file;
         Path target = ArtifactStore.resolve(cache.resolve("installers"), relative);
-        var download = ArtifactStore.artifact(target, repository(loader) + relative, null, null);
+        var download = ArtifactStore.artifact(target, endpoint(loader).resolve(relative).toString(), null, null);
         store.ensureMaven(download);
         return target;
     }
@@ -123,7 +138,7 @@ final class LoaderCatalog {
         if (!md5.matches("[a-fA-F0-9]{32}")) {
             throw new IOException("Invalid LiteLoader checksum");
         }
-        store.ensureLiteLoader(ArtifactStore.artifact(jar, LITELOADER + upstreamPath, md5, null));
+        store.ensureLiteLoader(ArtifactStore.artifact(jar, endpoint(Loader.LITELOADER).resolve(upstreamPath).toString(), md5, null));
 
         var dependencies = new ArrayList<Metadata.Library>();
         for (Metadata.Library dependency : required(release.libraries(), "LiteLoader dependencies")) {
@@ -146,7 +161,7 @@ final class LoaderCatalog {
     }
 
     private Map<String, LiteVersion> liteVersions(String minecraft) throws IOException, InterruptedException {
-        String json = cachedOrRemote("LITELOADER/versions.json", LITELOADER + "versions.json", false);
+        String json = cachedOrRemote("LITELOADER/versions.json", endpoint(Loader.LITELOADER).resolve("versions.json"), false);
         var catalog = Metadata.parse(json, LiteCatalog.class, "LiteLoader catalog");
         LiteGame game = required(catalog.versions(), "LiteLoader game versions").get(minecraft);
         Map<String, LiteVersion> result = new LinkedHashMap<>();
@@ -168,14 +183,14 @@ final class LoaderCatalog {
         }
     }
 
-    private String cachedOrRemote(String key, String url, boolean refresh)
+    private String cachedOrRemote(String key, URI url, boolean refresh)
             throws IOException, InterruptedException {
         Path path = ArtifactStore.resolve(cache.resolve("metadata"), key);
         if (!refresh && Files.isRegularFile(path)) {
             return Files.readString(path);
         }
         try {
-            String text = store.readText(URI.create(url));
+            String text = store.readText(url);
             if (text.isBlank() || text.stripLeading().startsWith("<html")) {
                 throw new IOException("Invalid loader metadata from " + url);
             }
@@ -200,16 +215,12 @@ final class LoaderCatalog {
         return loader.name().toLowerCase(Locale.ROOT);
     }
 
-    private static String meta(Loader loader) {
-        return switch (loader) {
-            case FABRIC -> FABRIC;
-            case QUILT -> QUILT;
-            default -> throw new IllegalArgumentException("No profile API for " + loader);
-        };
-    }
-
-    private static String repository(Loader loader) {
-        return loader == Loader.FORGE ? FORGE : NEOFORGE;
+    private URI endpoint(Loader loader) {
+        URI endpoint = endpoints.get(loader);
+        if (endpoint == null) {
+            throw new IllegalArgumentException("No endpoint configured for " + loader);
+        }
+        return endpoint;
     }
 
     private static String mavenDirectory(Loader loader, String minecraft) {

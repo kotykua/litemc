@@ -42,6 +42,8 @@ class LauncherTest {
             assertEquals(17, launcher.versionInfo("test").javaMajorVersion());
 
             Installation installed = launcher.install("test", instance, progress::add);
+            assertEquals(new VersionInfo("test", "release", 17), installed.version());
+            assertEquals(instance.toAbsolutePath().normalize(), installed.gameDirectory());
             assertEquals(4, progress.size());
             assertTrue(progress.stream().allMatch(InstallProgress::downloaded));
             assertEquals(4, progress.get(progress.size() - 1).completed());

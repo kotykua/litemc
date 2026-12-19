@@ -34,6 +34,7 @@ final class ArtifactStore {
         if (response.statusCode() != 200) {
             throw new HttpFailure(uri, response.statusCode());
         }
+        requireSecureResponseChain(response);
         return response.body();
     }
 
@@ -60,6 +61,7 @@ final class ArtifactStore {
                 if (response.statusCode() != 200) {
                     throw new HttpFailure(download.uri(), response.statusCode());
                 }
+                requireSecureResponseChain(response);
                 if (!matches(temp, download)) {
                     throw new IOException("Checksum or size mismatch for " + download.uri());
                 }
@@ -197,10 +199,21 @@ final class ArtifactStore {
             writeText(checksum, sha1);
             return downloaded;
         } catch (HttpFailure failure) {
-            if (failure.status != 404) {
-                throw failure;
+            if (failure.status == 404) {
+                throw new IOException("No trusted SHA-1 checksum is available for " + artifact.uri(), failure);
             }
-            return ensure(artifact);
+            throw failure;
+        }
+    }
+
+    private static void requireSecureResponseChain(HttpResponse<?> response) throws IOException {
+        for (var stage = response; stage != null; stage = stage.previousResponse().orElse(null)) {
+            URI uri = stage.uri();
+            boolean https = "https".equalsIgnoreCase(uri.getScheme());
+            boolean loopback = "http".equalsIgnoreCase(uri.getScheme()) && "127.0.0.1".equals(uri.getHost());
+            if (!https && !loopback) {
+                throw new IOException("Insecure download redirect rejected: " + uri);
+            }
         }
     }
 
