@@ -97,6 +97,46 @@ class OptiFineCatalogTest {
     }
 
     @Test
+    void rejectsCatalogEntriesWithMissingFieldsOrInvalidVersions() throws Exception {
+        route("/optifine/0.1", "[{}]");
+        route("/optifine/0.2", "[{\"mcversion\":\"../bad\",\"type\":\"HD_U\",\"patch\":\"I6\"}]");
+        assertThrows(IOException.class, () -> catalog.versions("0.1"));
+        assertThrows(IOException.class, () -> catalog.versions("0.2"));
+        assertThrows(IllegalArgumentException.class, () -> catalog.versions("../bad"));
+    }
+
+    @Test
+    void rejectsNullCatalogEntries() throws Exception {
+        route("/optifine/0.3", "[null]");
+        IOException failure = assertThrows(IOException.class, () -> catalog.versions("0.3"));
+        assertTrue(failure.getMessage().contains("empty OptiFine entry"));
+    }
+
+    @Test
+    void rejectsStructurallyInvalidJarEvenWhenChecksumMatches() throws Exception {
+        byte[] jar = emptyJar();
+        server.createContext("/optifine/1.20.1/HD_U_I6/pre1", exchange -> {
+            try (exchange) {
+                exchange.getResponseHeaders().set("X-BMCLAPI-Hash", sha1(jar));
+                exchange.sendResponseHeaders(200, jar.length);
+                exchange.getResponseBody().write(jar);
+            }
+        });
+        assertThrows(IOException.class, () -> catalog.installer(PREVIEW_BUILD));
+    }
+
+    @Test
+    void rejectsInstallerWhenMirrorOmitsChecksum() throws Exception {
+        byte[] jar = installerJar();
+        routeBytes("/optifine/1.20.1/HD_U_I6/pre1", jar);
+
+        assertThrows(IOException.class, () -> catalog.installer(PREVIEW_BUILD));
+        try (var entries = Files.walk(cache)) {
+            assertTrue(entries.noneMatch(Files::isRegularFile));
+        }
+    }
+
+    @Test
     void rejectsMismatchedMirrorChecksumsAndInvalidArchives() throws Exception {
         byte[] jar = installerJar();
         server.createContext("/optifine/1.20.1/HD_U_I6/pre1", exchange -> {
@@ -124,7 +164,10 @@ class OptiFineCatalogTest {
     }
 
     private void route(String path, String text) {
-        byte[] bytes = text.getBytes(UTF_8);
+        routeBytes(path, text.getBytes(UTF_8));
+    }
+
+    private void routeBytes(String path, byte[] bytes) {
         server.createContext(path, exchange -> {
             try (exchange) {
                 exchange.sendResponseHeaders(200, bytes.length);
@@ -140,6 +183,16 @@ class OptiFineCatalogTest {
                 exchange.sendResponseHeaders(302, -1);
             }
         });
+    }
+
+    private static byte[] emptyJar() throws IOException {
+        var output = new ByteArrayOutputStream();
+        try (var jar = new JarOutputStream(output)) {
+            jar.putNextEntry(new JarEntry("empty.txt"));
+            jar.write(1);
+            jar.closeEntry();
+        }
+        return output.toByteArray();
     }
 
     private static byte[] installerJar() throws IOException {

@@ -71,17 +71,19 @@ final class OptiFineCatalog {
     }
 
     private static void verifyInstaller(Path file, HttpResponse<Path> response) throws IOException {
-        String actualHash = null;
+        String actualHash = ArtifactStore.hash(file, "SHA-1");
+        boolean checksumFound = false;
         for (var stage = response; stage != null; stage = stage.previousResponse().orElse(null)) {
             String sha1 = stage.headers().firstValue("X-BMCLAPI-Hash").orElse(null);
             if (sha1 != null) {
-                if (actualHash == null) {
-                    actualHash = ArtifactStore.hash(file, "SHA-1");
-                }
-                if (!sha1.equalsIgnoreCase(actualHash)) {
+                if (!sha1.matches("[0-9a-fA-F]{40}") || !sha1.equalsIgnoreCase(actualHash)) {
                     throw new IOException("BMCLAPI OptiFine installer does not match the download checksum");
                 }
+                checksumFound = true;
             }
+        }
+        if (!checksumFound) {
+            throw new IOException("BMCLAPI did not provide a checksum for the OptiFine installer");
         }
         try (var jar = new JarFile(file.toFile())) {
             var installer = jar.getJarEntry("optifine/Installer.class");
