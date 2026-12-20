@@ -435,7 +435,7 @@ class MinecraftLauncherTest {
         Path cache = temp.resolve("cache");
         MinecraftLauncher launcher = new MinecraftLauncher(cache, base.resolve("manifest"), base.resolve("objects/"),
                 new Platform("linux", "6.12", "amd64"), endpoints(), base.resolve("optifine/"),
-                base.resolve("adoptium/"));
+                base.resolve("adoptium/"), ModrinthCatalog.API);
 
         Path jdk = launcher.installJdk();
         assertEquals(cache.resolve("jdks/temurin-17.0.5+8"), jdk);
@@ -461,7 +461,7 @@ class MinecraftLauncherTest {
         Path cache = temp.resolve("cache");
         MinecraftLauncher launcher = new MinecraftLauncher(cache, base.resolve("manifest"), base.resolve("objects/"),
                 new Platform("linux", "6.12", "amd64"), endpoints(), base.resolve("optifine/"),
-                base.resolve("adoptium/"));
+                base.resolve("adoptium/"), ModrinthCatalog.API);
 
         Path jdk = launcher.installJdkFor("test");
         assertEquals(cache.resolve("jdks/temurin-17.0.5+8"), jdk);
@@ -748,5 +748,63 @@ class MinecraftLauncherTest {
             }
         }
         return output.toByteArray();
+    }
+
+    @Test
+    void modrinthProjectsListsProjectsOfRequestedCategory() throws Exception {
+        startServer();
+        routes.put("/modrinth/search", json(Map.of("hits", List.of(Map.of(
+                "project_id", "AANobbMI", "project_type", "mod", "slug", "sodium", "title", "Sodium")))));
+        var launcher = modrinthLauncher(temp.resolve("cache"));
+        var projects = launcher.modrinthProjects("mod");
+        assertEquals(List.of(new ModrinthProject("AANobbMI", "sodium", "Sodium", "mod")), projects);
+        assertThrows(IllegalArgumentException.class, () -> launcher.modrinthProjects("world"));
+    }
+
+    @Test
+    void modrinthVersionsFiltersByExactMinecraftVersion() throws Exception {
+        startServer();
+        var version = Map.of("id", "Q5eO2uNw", "version_number", "mc1.20.1-0.5.13", "version_type", "release",
+                "game_versions", List.of("1.20.1"), "loaders", List.of("fabric"), "files", List.of());
+        routes.put("/modrinth/project/sodium/version", json(List.of(version)));
+        var launcher = modrinthLauncher(temp.resolve("cache"));
+        var versions = launcher.modrinthVersions("sodium", "1.20.1");
+        assertEquals(1, versions.size());
+        assertEquals("mc1.20.1-0.5.13", versions.get(0).versionNumber());
+        assertEquals("release", versions.get(0).versionType());
+        assertTrue(launcher.modrinthVersions("sodium", "1.20.2").isEmpty());
+    }
+
+    @Test
+    void installModrinthDownloadsFilesIntoGameDirectory() throws Exception {
+        startServer();
+        byte[] mod = "sodium-bytes".getBytes(StandardCharsets.UTF_8);
+        var modFile = file("/files/sodium.jar", mod);
+        var version = Map.of("id", "Q5eO2uNw", "version_number", "mc1.20.1-0.5.13", "version_type", "release",
+                "game_versions", List.of("1.20.1"), "loaders", List.of("fabric"),
+                "files", List.of(Map.of("filename", "sodium.jar", "url", modFile.get("url"),
+                        "hashes", Map.of("sha1", modFile.get("sha1")),
+                        "size", mod.length, "primary", true)));
+        routes.put("/modrinth/project/sodium/version", json(List.of(version)));
+
+        var launcher = modrinthLauncher(temp.resolve("cache"));
+        var progress = new ArrayList<InstallProgress>();
+        List<Path> installed = launcher.installModrinth("mod", "sodium", "1.20.1",
+                temp.resolve("game"), progress::add);
+        assertEquals(1, installed.size());
+        assertEquals(temp.resolve("game/mods/sodium.jar"), installed.get(0));
+        assertArrayEquals(mod, Files.readAllBytes(installed.get(0)));
+        assertEquals(1, progress.size());
+        InstallProgress last = progress.get(progress.size() - 1);
+        assertEquals(1, last.completed());
+        assertEquals(1, last.total());
+        assertEquals(installed.get(0), last.file());
+        assertTrue(last.downloaded());
+    }
+
+    private MinecraftLauncher modrinthLauncher(Path cache) {
+        return new MinecraftLauncher(cache, base.resolve("manifest"), base.resolve("objects/"),
+                new Platform("linux", "6.12", "amd64"), endpoints(), base.resolve("optifine/"),
+                base.resolve("adoptium/"), base.resolve("modrinth/"));
     }
 }
