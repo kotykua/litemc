@@ -24,6 +24,7 @@ public final class MinecraftLauncher {
     private final Platform platform;
     private final LoaderCatalog loaders;
     private final OptiFineCatalog optiFine;
+    private final ModrinthCatalog modrinth;
     private final ThirdPartyInstaller thirdParty;
     private final JdkCatalog jdkCatalog;
     private final JdkInstaller jdkInstaller;
@@ -33,12 +34,12 @@ public final class MinecraftLauncher {
     public MinecraftLauncher(Path cacheDirectory) {
         this(cacheDirectory, MANIFEST, OBJECTS, Platform.current(),
                 LoaderCatalog.defaultEndpoints(), OptiFineCatalog.BMCLAPI,
-                URI.create(JdkCatalog.ADOPTIUM_LATEST));
+                URI.create(JdkCatalog.ADOPTIUM_LATEST), ModrinthCatalog.API);
     }
 
     /** Creates a launcher; {@code adoptiumApi} lets tests point the Temurin catalog at a local stub. */
     MinecraftLauncher(Path cacheDirectory, URI manifestUri, URI assetsUri, Platform platform,
-                      Map<Loader, URI> loaderEndpoints, URI optiFineApi, URI adoptiumApi) {
+                      Map<Loader, URI> loaderEndpoints, URI optiFineApi, URI adoptiumApi, URI modrinthApi) {
         this.cacheDirectory = Objects.requireNonNull(cacheDirectory, "cacheDirectory").toAbsolutePath().normalize();
         this.manifestUri = manifestUri;
         this.store = new ArtifactStore(HttpClient.newBuilder()
@@ -49,6 +50,7 @@ public final class MinecraftLauncher {
         this.platform = platform;
         this.loaders = new LoaderCatalog(this.cacheDirectory, store, loaderEndpoints);
         this.optiFine = new OptiFineCatalog(this.cacheDirectory, store, optiFineApi);
+        this.modrinth = new ModrinthCatalog(store, modrinthApi);
         this.thirdParty = new ThirdPartyInstaller(store, installer);
         this.jdkCatalog = new JdkCatalog(store, adoptiumApi);
         this.jdkInstaller = new JdkInstaller(this.cacheDirectory, store);
@@ -56,13 +58,13 @@ public final class MinecraftLauncher {
 
     MinecraftLauncher(Path cacheDirectory, URI manifestUri, URI assetsUri, Platform platform) {
         this(cacheDirectory, manifestUri, assetsUri, platform, LoaderCatalog.defaultEndpoints(),
-                OptiFineCatalog.BMCLAPI, URI.create(JdkCatalog.ADOPTIUM_LATEST));
+                OptiFineCatalog.BMCLAPI, URI.create(JdkCatalog.ADOPTIUM_LATEST), ModrinthCatalog.API);
     }
 
     MinecraftLauncher(Path cacheDirectory, URI manifestUri, URI assetsUri, Platform platform,
                       Map<Loader, URI> loaderEndpoints, URI optiFineApi) {
         this(cacheDirectory, manifestUri, assetsUri, platform, loaderEndpoints, optiFineApi,
-                URI.create(JdkCatalog.ADOPTIUM_LATEST));
+                URI.create(JdkCatalog.ADOPTIUM_LATEST), ModrinthCatalog.API);
     }
 
     /** Refreshes Mojang's version catalog and falls back to the local copy if the request fails. */
@@ -167,6 +169,56 @@ public final class MinecraftLauncher {
         Metadata.Client vanilla = loadVersion(LoaderCatalog.segment(version.minecraftVersion()));
         Path jar = optiFine.installer(version);
         return installOptiFine(vanilla, jar, directory, listener);
+    }
+
+    /** Lists Modrinth projects of a category: mod, resourcepack, datapack, shader or modpack. */
+    public List<ModrinthProject> modrinthProjects(String category) throws IOException, InterruptedException {
+        return modrinth.projects(ModrinthCatalog.requireCategory(category));
+    }
+
+    /** Lists the Modrinth versions of a project that support an exact Minecraft version. */
+    public List<ModrinthVersion> modrinthVersions(String projectSlug, String minecraftVersion)
+            throws IOException, InterruptedException {
+        Objects.requireNonNull(projectSlug, "projectSlug");
+        Objects.requireNonNull(minecraftVersion, "minecraftVersion");
+        return modrinth.versions(projectSlug, minecraftVersion);
+    }
+
+    /**
+     * Downloads the latest release version of a Modrinth project for an exact Minecraft version into
+     * the game directory: mods go to {@code mods/}, resource packs to {@code resourcepacks/},
+     * data packs to {@code datapacks/}, shaders to {@code shaderpacks/}, modpacks to {@code modpacks/}.
+     * Returns the downloaded files.
+     */
+    public List<Path> installModrinth(String category, String projectSlug, String minecraftVersion,
+                                      Path gameDirectory)
+            throws IOException, InterruptedException {
+        return installModrinth(category, projectSlug, minecraftVersion, gameDirectory, progress -> {});
+    }
+
+    /**
+     * Downloads the latest release version of a Modrinth project for an exact Minecraft version
+     * into the game directory, reporting progress per downloaded file.
+     */
+    public List<Path> installModrinth(String category, String projectSlug, String minecraftVersion,
+                                      Path gameDirectory, Consumer<InstallProgress> listener)
+            throws IOException, InterruptedException {
+        Objects.requireNonNull(listener, "listener");
+        Path directory = gamePath(gameDirectory);
+        String validCategory = ModrinthCatalog.requireCategory(category);
+        List<ModrinthVersion> versions = modrinthVersions(projectSlug, minecraftVersion);
+        if (versions.isEmpty()) {
+            throw new IOException("No Modrinth version of " + projectSlug
+                    + " supports Minecraft " + minecraftVersion);
+        }
+        ModrinthVersion version = versions.stream()
+                .filter(candidate -> "release".equals(candidate.versionType()))
+                .findFirst()
+                .orElse(versions.get(0));
+        if (version.files().isEmpty()) {
+            throw new IOException("Modrinth version " + version.id() + " of " + projectSlug + " has no files");
+        }
+        return modrinth.install(validCategory, version, directory, listener);
     }
 
     /** Runs a local OptiFine installer and prepares its standalone profile. */
