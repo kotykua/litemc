@@ -124,7 +124,16 @@ final class ArtifactStore {
         if (download.checksum() == null) {
             return Files.size(file) > 0;
         }
-        return hash(file, download.checksum().length() == 32 ? "MD5" : "SHA-1").equals(download.checksum());
+        return hash(file, algorithm(download.checksum())).equals(download.checksum());
+    }
+
+    private static String algorithm(String checksum) throws IOException {
+        return switch (checksum.length()) {
+            case 32 -> "MD5";
+            case 40 -> "SHA-1";
+            case 64 -> "SHA-256";
+            default -> throw new IOException("Unsupported checksum length: " + checksum.length());
+        };
     }
 
     static String hash(Path file, String algorithm) throws IOException {
@@ -164,7 +173,7 @@ final class ArtifactStore {
     }
 
     static Download artifact(Path target, String url, String checksum, Long size) throws IOException {
-        if ((checksum != null && !checksum.matches("[0-9a-fA-F]{32}|[0-9a-fA-F]{40}")) || (size != null && size < 0)) {
+        if ((checksum != null && !checksum.matches("[0-9a-fA-F]{32}|[0-9a-fA-F]{40}|[0-9a-fA-F]{64}")) || (size != null && size < 0)) {
             throw new IOException("Invalid download checksum or size for " + target);
         }
         URI uri;
