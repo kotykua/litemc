@@ -136,7 +136,7 @@ Installation installation = launcher.install("1.20.1", Path.of("instances", "my-
 Process game = installation.launch(new LaunchOptions(javaPath, 2048), account);
 ```
 
-Потрібно зареєструвати додаток у [Azure AD](https://portal.azure.com/#/create/Microsoft.Identity.Splash) типу „Mobile and desktop applications“ без клієнт-секрета з дозволами `XboxLive.signin` та `offline_access`; `clientId` — ідентифікатор цього додатка. Під час першого входу браузер запитає згоду на доступ до послуг Xbox Live та Minecraft. Аккаунт зберігається у `cache/accounts/microsoft/<uuid>.json`, його можна завантажити `MicrosoftAccount.load()` та оновити токени `account.refresh()`.
+Потрібно зареєструвати додаток у [Azure AD](https://portal.azure.com/#/create/Microsoft.Identity.Splash) типу „Mobile and desktop applications“ без клієнт-секрета з дозволами `XboxLive.signin` та `offline_access`; `clientId` — ідентифікатор цього додатка. У меню Authentication (Preview) → Settings увімкніть „Allow public client flows“ і збережіть. Після цього відправте Application (client) ID на схвалення у Mojang за формою [AppID Review](https://aka.ms/mce-reviewappid) (Potребується Tenant ID, контактний e-mail та обґрунтування; розгляд подається тижнями). Без цієї схвалення Minecraft Services відхилить вхід з помилкою „Invalid app registration”. Під час першого входу браузер запитає згоду на доступ до послуг Xbox Live та Minecraft. Аккаунт зберігається у `cache/accounts/microsoft/<uuid>.json`, його можна завантажити `MicrosoftAccount.load()` та оновити токени `account.refresh()`.
 
 Запуск за локальним нікнеймом без облікового запису працює як раніше: `installation.launch(options, "Player")`.
 
