@@ -25,19 +25,20 @@ public final class MinecraftLauncher {
     private final LoaderCatalog loaders;
     private final OptiFineCatalog optiFine;
     private final ThirdPartyInstaller thirdParty;
+    private final JdkCatalog jdkCatalog;
+    private final JdkInstaller jdkInstaller;
     private volatile CatalogSnapshot snapshot;
 
     /** Creates a launcher with a cache of verified files that can be shared by several game directories. */
     public MinecraftLauncher(Path cacheDirectory) {
-        this(cacheDirectory, MANIFEST, OBJECTS, Platform.current());
+        this(cacheDirectory, MANIFEST, OBJECTS, Platform.current(),
+                LoaderCatalog.defaultEndpoints(), OptiFineCatalog.BMCLAPI,
+                URI.create(JdkCatalog.ADOPTIUM_LATEST));
     }
 
-    MinecraftLauncher(Path cacheDirectory, URI manifestUri, URI assetsUri, Platform platform) {
-        this(cacheDirectory, manifestUri, assetsUri, platform, LoaderCatalog.defaultEndpoints(), OptiFineCatalog.BMCLAPI);
-    }
-
+    /** Creates a launcher; {@code adoptiumApi} lets tests point the Temurin catalog at a local stub. */
     MinecraftLauncher(Path cacheDirectory, URI manifestUri, URI assetsUri, Platform platform,
-                      Map<Loader, URI> loaderEndpoints, URI optiFineApi) {
+                      Map<Loader, URI> loaderEndpoints, URI optiFineApi, URI adoptiumApi) {
         this.cacheDirectory = Objects.requireNonNull(cacheDirectory, "cacheDirectory").toAbsolutePath().normalize();
         this.manifestUri = manifestUri;
         this.store = new ArtifactStore(HttpClient.newBuilder()
@@ -49,6 +50,19 @@ public final class MinecraftLauncher {
         this.loaders = new LoaderCatalog(this.cacheDirectory, store, loaderEndpoints);
         this.optiFine = new OptiFineCatalog(this.cacheDirectory, store, optiFineApi);
         this.thirdParty = new ThirdPartyInstaller(store, installer);
+        this.jdkCatalog = new JdkCatalog(store, adoptiumApi);
+        this.jdkInstaller = new JdkInstaller(this.cacheDirectory, store);
+    }
+
+    MinecraftLauncher(Path cacheDirectory, URI manifestUri, URI assetsUri, Platform platform) {
+        this(cacheDirectory, manifestUri, assetsUri, platform, LoaderCatalog.defaultEndpoints(),
+                OptiFineCatalog.BMCLAPI, URI.create(JdkCatalog.ADOPTIUM_LATEST));
+    }
+
+    MinecraftLauncher(Path cacheDirectory, URI manifestUri, URI assetsUri, Platform platform,
+                      Map<Loader, URI> loaderEndpoints, URI optiFineApi) {
+        this(cacheDirectory, manifestUri, assetsUri, platform, loaderEndpoints, optiFineApi,
+                URI.create(JdkCatalog.ADOPTIUM_LATEST));
     }
 
     /** Refreshes Mojang's version catalog and falls back to the local copy if the request fails. */
@@ -59,6 +73,33 @@ public final class MinecraftLauncher {
     /** Resolves the Java requirement without downloading the client or its assets. */
     public VersionInfo versionInfo(String versionId) throws IOException, InterruptedException {
         return installer.info(loadVersion(versionId));
+    }
+
+    /**
+     * Downloads and installs the default Eclipse Temurin JDK for the current platform into the cache
+     * directory and returns the JDK home directory (the one containing {@code bin/java}).
+     */
+    public Path installJdk() throws IOException, InterruptedException {
+        return installJdk(17);
+    }
+
+    /**
+     * Downloads and installs the Eclipse Temurin JDK of the given major version (e.g. 17) for the
+     * current platform into the cache directory and returns the JDK home directory.
+     */
+    public Path installJdk(int majorVersion) throws IOException, InterruptedException {
+        JdkCatalog.JdkAsset asset = jdkCatalog.latest(majorVersion, platform);
+        return jdkInstaller.install(asset);
+    }
+
+    /**
+     * Downloads and installs the Eclipse Temurin JDK required by the given Minecraft version
+     * (derived from {@link VersionInfo#javaMajorVersion()}) into the cache directory and returns
+     * the JDK home directory (the one containing {@code bin/java}).
+     */
+    public Path installJdkFor(String versionId) throws IOException, InterruptedException {
+        Objects.requireNonNull(versionId, "versionId");
+        return installJdk(versionInfo(versionId).javaMajorVersion());
     }
 
     public Installation install(String versionId, Path gameDirectory) throws IOException, InterruptedException {

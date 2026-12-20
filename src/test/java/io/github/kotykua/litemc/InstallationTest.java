@@ -12,7 +12,7 @@ import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-class InstallationLaunchTest {
+class InstallationTest {
     @TempDir
     Path temp;
 
