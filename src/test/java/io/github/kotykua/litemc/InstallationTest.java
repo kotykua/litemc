@@ -4,6 +4,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
+import java.net.http.HttpClient;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -99,6 +100,26 @@ class InstallationTest {
         Installation installed = installation(client, null, List.of());
         IOException failure = assertThrows(IOException.class, () -> installed.launch(new LaunchOptions(java, 256), "Player"));
         assertTrue(failure.getMessage().contains("Invalid arguments for Minecraft v"), failure.getMessage());
+    }
+
+    @Test
+    void modernClientLaunchesWithMicrosoftAccount() throws Exception {
+        Path java = fakeJava("java-account");
+        Metadata.Client client = modernClient("""
+                ["--gameDir", "${game_directory}", "${auth_player_name}", "${auth_uuid}", "${auth_access_token}", "${user_type}"]
+                """);
+        Installation installed = installation(client, null, List.of());
+        MicrosoftAccount account = new MicrosoftAccount(HttpClient.newHttpClient(), "client-id", "Player",
+                "11111111-2222-3333-4444-555555555555", "mc-token", "refresh-token", "xuid-9");
+        Process process = installed.launch(new LaunchOptions(java, 256), account);
+        assertTrue(process.waitFor(10, TimeUnit.SECONDS));
+        assertEquals(0, process.exitValue());
+        String args = Files.readString(temp.resolve("java-account.args"));
+        assertTrue(args.contains("Main\n"), args);
+        assertTrue(args.contains("Player\n"), args);
+        assertTrue(args.contains("11111111222233334444555555555555\n"), args);
+        assertTrue(args.contains("mc-token\n"), args);
+        assertTrue(args.contains("msa\n"), args);
     }
 
     @Test
