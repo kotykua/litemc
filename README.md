@@ -97,6 +97,21 @@ var game = optiFine.launch(options, "MyNickname");
 
 Завантажений JAR зберігається в кеші. Під час завантаження LiteMC перевіряє структуру інсталятора й контрольну суму, якщо її надає сервер. Зміни в кешованому JAR виявляються за локальною SHA-256. Для локальної копії викликай `installOptiFine(minecraftVersion, installerJar, gameDirectory)`.
 
+## Моди та контент з Modrinth
+
+LiteMC може читати проєкти з [Modrinth](https://modrinth.com) і завантажувати їхні збірки для певної версії Minecraft.
+
+- `modrinthProjects(category)` повертає проєкти категорії: `mod`, `resourcepack`, `datapack`, `shader`, `modpack`.
+- `modrinthVersions(projectSlug, minecraftVersion)` повертає збірки проєкта, що підтримують конкретну версію Minecraft.
+- `installModrinth(category, projectSlug, minecraftVersion, gameDirectory[, listener])` завантажує останню release-збірку у відповідну папку: `mods`, `resourcepacks`, `datapacks`, `shaderpacks`, `modpacks`.
+
+```java
+var sodium = launcher.modrinthVersions("sodium", "1.20.1").stream()
+        .filter(version -> version.versionType().equals("release"))
+        .findFirst().orElseThrow();
+var files = launcher.installModrinth("mod", "sodium", "1.20.1", Path.of("instances", "sodium"));
+```
+
 ## Робота з API
 
 - `versions()` оновлює каталог релізів, снапшотів та історичних версій. Якщо Mojang недоступний, бібліотека читає попередньо збережений каталог.
