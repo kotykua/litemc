@@ -120,6 +120,26 @@ var files = launcher.installModrinth("mod", "sodium", "1.20.1", Path.of("instanc
 - `LaunchOptions` приймає шлях до Java, ліміт пам’яті в MiB, роздільність та додаткові JVM-аргументи. Архітектура Java гри має збігатися з архітектурою Java лаунчера.
 - `launch()` повертає `Process` одразу після старту. Читай об’єднані stdout і stderr, поки гра працює, і використовуй `onExit()` або `waitFor()` для відстеження завершення.
 
+## Мікрософтові акаунти
+
+LiteMC підтримує вхід через Microsoft (Xbox / MSA) обліковий запис і запуск клієнта в режимі онлайн-авторизації:
+
+```java
+var launcher = new MinecraftLauncher(Path.of("launcher-data", "cache"));
+MicrosoftAccount account = launcher.loginMicrosoft("e41fdd9e-3e23-4102-8e89-4a7bf8493f22", progress -> {
+    if (progress.stage() == MicrosoftLoginProgress.Stage.BROWSER_URL) {
+        // Відкрийте progress.url() у браузері (бібліотека спробує відкрити сама)
+        System.out.println(progress.url());
+    }
+});
+Installation installation = launcher.install("1.20.1", Path.of("instances", "my-game"));
+Process game = installation.launch(new LaunchOptions(javaPath, 2048), account);
+```
+
+Потрібно зареєструвати додаток у [Azure AD](https://portal.azure.com/#/create/Microsoft.Identity.Splash) типу „Mobile and desktop applications“ без клієнт-секрета з дозволами `XboxLive.signin` та `offline_access`; `clientId` — ідентифікатор цього додатка. Під час першого входу браузер запитає згоду на доступ до послуг Xbox Live та Minecraft. Аккаунт зберігається у `cache/accounts/microsoft/<uuid>.json`, його можна завантажити `MicrosoftAccount.load()` та оновити токени `account.refresh()`.
+
+Запуск за локальним нікнеймом без облікового запису працює як раніше: `installation.launch(options, "Player")`.
+
 Команда збирає бібліотеку й запускає тести.
 
 ```bash

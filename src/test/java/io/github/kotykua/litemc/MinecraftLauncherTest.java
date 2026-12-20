@@ -383,6 +383,19 @@ class MinecraftLauncherTest {
     // --- test merged from PublicApiContractTest ---
 
     @Test
+    void loginMicrosoftRejectsNullArguments() {
+        var launcher = new MinecraftLauncher(temp.resolve("cache"));
+        assertThrows(NullPointerException.class, () -> launcher.loginMicrosoft(null, p -> {}));
+        assertThrows(NullPointerException.class, () -> launcher.loginMicrosoft("client", null));
+        assertThrows(NullPointerException.class,
+                () -> launcher.loginMicrosoft(null, temp.resolve("dir"), p -> {}));
+        assertThrows(NullPointerException.class,
+                () -> launcher.loginMicrosoft("client", null, p -> {}));
+        assertThrows(NullPointerException.class,
+                () -> launcher.loginMicrosoft("client", temp.resolve("dir"), null));
+    }
+
+    @Test
     void launcherRejectsInvalidPublicApiArgumentsBeforeNetworkAccess() {
         var launcher = new MinecraftLauncher(temp.resolve("cache"));
         assertThrows(NullPointerException.class, () -> launcher.versionInfo(null));

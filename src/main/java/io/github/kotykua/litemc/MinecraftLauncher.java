@@ -221,6 +221,34 @@ public final class MinecraftLauncher {
         return modrinth.install(validCategory, version, directory, listener);
     }
 
+    /**
+     * Logs into a Microsoft account interactively: the user signs in in a browser, after which
+     * the account can be used to launch clients online via {@link Installation#launch(LaunchOptions, MicrosoftAccount)}.
+     * The account is saved to {@code cache/accounts/microsoft/&lt;uuid&gt;.json}.
+     */
+    public MicrosoftAccount loginMicrosoft(String clientId, Consumer<MicrosoftLoginProgress> listener)
+            throws IOException, InterruptedException {
+        Objects.requireNonNull(clientId, "clientId");
+        Objects.requireNonNull(listener, "listener");
+        Path directory = cacheDirectory.resolve("accounts/microsoft");
+        return loginMicrosoft(clientId, directory, listener);
+    }
+
+    /**
+     * Logs into a Microsoft account interactively and saves it under {@code accountDirectory}.
+     */
+    public MicrosoftAccount loginMicrosoft(String clientId, Path accountDirectory,
+                                           Consumer<MicrosoftLoginProgress> listener)
+            throws IOException, InterruptedException {
+        Objects.requireNonNull(clientId, "clientId");
+        Objects.requireNonNull(accountDirectory, "accountDirectory");
+        Objects.requireNonNull(listener, "listener");
+        MicrosoftAccount account = MicrosoftAccount.login(clientId, listener);
+        Files.createDirectories(accountDirectory);
+        account.save(accountDirectory.resolve(account.uuid() + ".json"));
+        return account;
+    }
+
     /** Runs a local OptiFine installer and prepares its standalone profile. */
     public Installation installOptiFine(String minecraftVersion, Path installerJar, Path gameDirectory)
             throws IOException, InterruptedException {

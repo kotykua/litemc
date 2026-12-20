@@ -59,6 +59,19 @@ public final class Installation {
         if (!PLAYER_NAME.matcher(Objects.requireNonNull(playerName, "playerName")).matches()) {
             throw new IllegalArgumentException("Minecraft nickname must contain 1–16 printable ASCII characters without spaces");
         }
+        return launch(options, offlineArguments(options, playerName));
+    }
+
+    /**
+     * Starts the game with an online Microsoft account.
+     * Standard error is merged into the process input stream, which callers should drain while the game runs.
+     */
+    public Process launch(LaunchOptions options, MicrosoftAccount account) throws IOException {
+        Objects.requireNonNull(options, "options");
+        return launch(options, microsoftArguments(options, Objects.requireNonNull(account, "account")));
+    }
+
+    private Process launch(LaunchOptions options, Map<String, String> variables) throws IOException {
         if (!Files.isRegularFile(options.javaExecutable()) || !Files.isExecutable(options.javaExecutable())) {
             throw new IOException("Java executable is missing or cannot run: " + options.javaExecutable());
         }
@@ -67,7 +80,7 @@ public final class Installation {
         Path natives = Files.createTempDirectory(layout.nativesRoot(), "run-");
         boolean started = false;
         try {
-            List<String> command = command(options, playerName, natives);
+            List<String> command = command(options, variables, natives);
             for (NativeArchive archive : layout.natives()) {
                 extract(archive, natives);
             }
@@ -85,9 +98,8 @@ public final class Installation {
         }
     }
 
-    private List<String> command(LaunchOptions options, String playerName, Path natives) throws IOException {
+    private List<String> command(LaunchOptions options, Map<String, String> variables, Path natives) throws IOException {
         Map<String, Boolean> features = Map.of("has_custom_resolution", options.resolution() != null);
-        Map<String, String> variables = arguments(options, playerName, natives);
 
         List<String> command = new ArrayList<>();
         command.add(options.javaExecutable().toString());
@@ -126,10 +138,10 @@ public final class Installation {
         return List.copyOf(command);
     }
 
-    private Map<String, String> arguments(LaunchOptions options, String playerName, Path natives) {
+    private Map<String, String> offlineArguments(LaunchOptions options, String playerName) {
         var uuid = UUID.nameUUIDFromBytes(("OfflinePlayer:" + playerName).getBytes(StandardCharsets.UTF_8));
         String profileId = uuid.toString().replace("-", "");
-        Map<String, String> values = new HashMap<>();
+        Map<String, String> values = sharedArguments(options);
         values.put("auth_player_name", playerName);
         values.put("auth_uuid", profileId);
         values.put("auth_access_token", OFFLINE_ACCESS_TOKEN);
@@ -138,6 +150,25 @@ public final class Installation {
         values.put("auth_xuid", "");
         values.put("user_type", "legacy");
         values.put("user_properties", "{}");
+        return values;
+    }
+
+    private Map<String, String> microsoftArguments(LaunchOptions options, MicrosoftAccount account) {
+        String uuid = account.uuid().replace("-", "");
+        Map<String, String> values = sharedArguments(options);
+        values.put("auth_player_name", account.username());
+        values.put("auth_uuid", uuid);
+        values.put("auth_access_token", account.accessToken());
+        values.put("auth_session", "token:" + account.accessToken() + ":" + uuid);
+        values.put("clientid", "");
+        values.put("auth_xuid", account.xuid());
+        values.put("user_type", "msa");
+        values.put("user_properties", "{}");
+        return values;
+    }
+
+    private Map<String, String> sharedArguments(LaunchOptions options) {
+        Map<String, String> values = new HashMap<>();
         values.put("version_name", version.id());
         values.put("version_type", version.type());
         values.put("game_directory", layout.gameDirectory().toString());
@@ -145,7 +176,6 @@ public final class Installation {
         values.put("assets_index_name", client.assetIndex().id());
         values.put("game_assets", layout.gameAssets().toString());
         values.put("library_directory", layout.libraries().toString());
-        values.put("natives_directory", natives.toString());
         values.put("launcher_name", "LiteMC");
         values.put("launcher_version", "1.0");
         values.put("classpath_separator", File.pathSeparator);
