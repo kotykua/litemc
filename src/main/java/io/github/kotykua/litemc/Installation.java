@@ -258,11 +258,15 @@ public final class Installation {
     }
 
     private static void extract(NativeArchive archive, Path natives) throws IOException {
+        Path normalizedNatives = natives.toAbsolutePath().normalize();
         try (var zip = new ZipInputStream(Files.newInputStream(archive.path()))) {
             for (var entry = zip.getNextEntry(); entry != null; entry = zip.getNextEntry()) {
                 String name = entry.getName();
                 if (!entry.isDirectory() && archive.excluded().stream().noneMatch(name::startsWith)) {
-                    Path target = ArtifactStore.resolve(natives, name);
+                    Path target = ArtifactStore.resolve(normalizedNatives, name).toAbsolutePath().normalize();
+                    if (!target.startsWith(normalizedNatives)) {
+                        throw new IOException("Invalid zip entry path: " + name);
+                    }
                     Files.createDirectories(target.getParent());
                     Files.copy(zip, target, StandardCopyOption.REPLACE_EXISTING);
                 }
