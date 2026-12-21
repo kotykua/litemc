@@ -15,7 +15,9 @@ import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.PosixFilePermission;
 import java.security.MessageDigest;
+import java.util.Set;
 import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
 import java.time.Duration;
@@ -219,11 +221,24 @@ public final class MicrosoftAccount {
         return exchange(http, clientId, tokens.access_token(), tokens.refresh_token(), null);
     }
 
-    /** Saves the account as a JSON file, so it can be reloaded later. */
+    /**
+     * Saves the account as a JSON file, so it can be reloaded later.
+     * On POSIX systems the file is restricted to owner-only access (mode 600).
+     */
     public void save(Path file) throws IOException {
         Objects.requireNonNull(file, "file");
         Stored stored = new Stored(username, uuid, accessToken, refreshToken, xuid, clientId);
         ArtifactStore.writeText(file, JSON.toJson(stored));
+        restrictToOwner(file);
+    }
+
+    private static void restrictToOwner(Path file) throws IOException {
+        try {
+            Files.setPosixFilePermissions(file, Set.of(PosixFilePermission.OWNER_READ,
+                    PosixFilePermission.OWNER_WRITE));
+        } catch (UnsupportedOperationException ignored) {
+            // Файлові системи без POSIX-прав (наприклад, Windows) не потребують mode 600.
+        }
     }
 
     /** Loads a saved account from a JSON file. */

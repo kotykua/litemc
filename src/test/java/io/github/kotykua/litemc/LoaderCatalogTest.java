@@ -122,6 +122,24 @@ class LoaderCatalogTest {
         assertTrue(catalog.versions(Loader.FABRIC, "1.20.1").isEmpty());
     }
 
+    @Test void corruptedCacheIsReplacedFromNetwork() throws Exception {
+        text("/fabric/1.20.1/0.15.x/profile/json", "{\"id\":\"custom\",\"mainClass\":\"example.Main\"}");
+        Path cache = temp.resolve("cache/metadata/FABRIC/1.20.1/0.15.x.json");
+        Files.createDirectories(cache.getParent());
+        Files.writeString(cache, "{ not valid json");
+        assertEquals("custom", catalog.profile(Loader.FABRIC, "1.20.1", "0.15.x", temp.resolve("libs")).id());
+        assertEquals("{\"id\":\"custom\",\"mainClass\":\"example.Main\"}", Files.readString(cache));
+    }
+
+    @Test void corruptedCacheWithUnavailableNetworkFails() throws Exception {
+        Path cache = temp.resolve("cache/metadata/FABRIC/1.20.1/0.15.x.json");
+        Files.createDirectories(cache.getParent());
+        Files.writeString(cache, "{ not valid json");
+        server.stop(0);
+        assertThrows(IOException.class, () -> catalog.profile(Loader.FABRIC, "1.20.1", "0.15.x", temp.resolve("libs")));
+        assertFalse(Files.isRegularFile(cache));
+    }
+
     @Test void defaultConstructorAndNeoForgeVersionPrefixEdges() throws Exception {
         assertDoesNotThrow(() -> new LoaderCatalog(temp.resolve("default-cache"), store));
         text("/net/neoforged/neoforge/maven-metadata.xml", "<metadata><versioning><versions><version>21.0.1</version><version>21.0.2</version><version>21.1</version><version>20.4.0.1</version></versions></versioning></metadata>");

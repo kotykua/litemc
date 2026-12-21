@@ -1,5 +1,6 @@
 package io.github.kotykua.litemc;
 
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
 
@@ -187,20 +188,47 @@ final class LoaderCatalog {
             throws IOException, InterruptedException {
         Path path = ArtifactStore.resolve(cache.resolve("metadata"), key);
         if (!refresh && Files.isRegularFile(path)) {
-            return Files.readString(path);
+            try {
+                String cached = Files.readString(path);
+                validateCached(key, cached);
+                return cached;
+            } catch (IOException corrupted) {
+                // Пошкоджений кеш (наприклад, після збою живлення) видаляється і завантажується знову.
+                Files.deleteIfExists(path);
+            }
         }
         try {
             String text = store.readText(url);
             if (text.isBlank() || text.stripLeading().startsWith("<html")) {
                 throw new IOException("Invalid loader metadata from " + url);
             }
+            validateCached(key, text);
             ArtifactStore.writeText(path, text);
             return text;
         } catch (IOException failure) {
             if (Files.isRegularFile(path)) {
-                return Files.readString(path);
+                try {
+                    String cached = Files.readString(path);
+                    validateCached(key, cached);
+                    return cached;
+                } catch (IOException corrupted) {
+                    Files.deleteIfExists(path);
+                }
             }
             throw failure;
+        }
+    }
+
+    private static void validateCached(String key, String text) throws IOException {
+        if (text.isBlank() || text.stripLeading().startsWith("<html")) {
+            throw new IOException("Corrupted loader metadata cache: " + key);
+        }
+        if (key.endsWith(".xml")) {
+            if (!text.contains("</metadata>")) {
+                throw new IOException("Truncated loader metadata cache: " + key);
+            }
+        } else {
+            Metadata.parse(text, JsonElement.class, "cached loader metadata " + key);
         }
     }
 
