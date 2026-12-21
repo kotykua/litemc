@@ -1,9 +1,8 @@
 version: 2
 
 updates:
-  # ── Gradle: Gson, JUnit BOM, плагін com.vanniktech.maven.publish ────────
   - package-ecosystem: "gradle"
-    directory: "/"                      # build.gradle.kts у корені
+    directory: "/"
     schedule:
       interval: "weekly"
       day: "monday"
@@ -15,24 +14,18 @@ updates:
     commit-message:
       prefix: "build"
       prefix-development: "build"
-      include: "scope"                  # build(deps): bump gson from ... to ...
-    # Захист ланцюга постачання: не чіпати щойно випущені версії
-    # (скомпрометовані релізи зазвичай виявляють за кілька днів).
-    # Security-оновлення ігнорують cooldown і розклад.
+      include: "scope"
+ 
     cooldown:
       default-days: 7
       semver-major-days: 30
       semver-minor-days: 7
       semver-patch-days: 3
     groups:
-      # Усі minor/patch — один PR на тиждень. Мажори навмисно окремо:
-      # це бібліотека на Maven Central, мажор залежності може зламати
-      # сумісність (Gson 3.x, JUnit 7.x, новий maven-publish).
+ 
       minor-and-patch:
         patterns: ["*"]
         update-types: ["minor", "patch"]
-
-  # ── GitHub Actions (якщо workflow ще немає — блок просто нічого не робить)
   - package-ecosystem: "github-actions"
     directory: "/"
     schedule:
@@ -47,7 +40,7 @@ updates:
       prefix: "ci"
       include: "scope"
     cooldown:
-      default-days: 7                   # після інцидентів типу tj-actions — обов'язково
+      default-days: 7
     groups:
       actions:
-        patterns: ["*"]                 # усі екшени одним PR
+        patterns: ["*"]
