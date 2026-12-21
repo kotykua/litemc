@@ -8,7 +8,7 @@ jobs:
   publish:
     runs-on: ubuntu-latest
     permissions:
-      contents: read
+      contents: write
 
     steps:
       - name: Checkout repository
@@ -23,18 +23,6 @@ jobs:
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      # Додано: Збірка проекту для отримання .jar файлу
-      - name: Build JAR
-        run: ./gradlew build
-
-      # Додано: Збереження .jar файлу в розділ Artifacts
-      - name: Upload JAR artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: plugin-jar
-          path: build/libs/*.jar
-          retention-days: 30
-
       - name: Publish and release to Maven Central
         # ${GITHUB_REF_NAME#v} автоматично видаляє літеру 'v' з початку тегу (напр. v1.0.0 -> 1.0.0)
         run: ./gradlew publishToMavenCentral -PreleaseVersion="${GITHUB_REF_NAME#v}" --no-configuration-cache
@@ -43,3 +31,13 @@ jobs:
           ORG_GRADLE_PROJECT_mavenCentralPassword: ${{ secrets.MAVEN_CENTRAL_PASSWORD }}
           ORG_GRADLE_PROJECT_signingInMemoryKey: ${{ secrets.GPG_PRIVATE_KEY }}
           ORG_GRADLE_PROJECT_signingInMemoryKeyPassword: ${{ secrets.GPG_PASSPHRASE }}
+
+      # Додано: додає посилання на Maven Central у опис релізу
+      - name: Add Maven Central link to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="${GITHUB_REF_NAME#v}"
+          url="https://central.sonatype.com/artifact/io.github.kotykua/litemc/${tag}"
+          current="$(gh release view "$GITHUB_REF_NAME" --json body --jq .body)"
+          gh release edit "$GITHUB_REF_NAME" --body "${current}"$'\n\nPublished on Maven Central: '"$url"
