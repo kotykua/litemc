@@ -182,6 +182,42 @@ class JdkInstallerTest {
         assertFalse(Files.exists(target.resolve("jdks/temurin-17.0.5+8/.installed")));
     }
 
+    @Test
+    void installFailsWhenTarUtilityIsMissing() throws Exception {
+        Path target = temp.resolve("cache");
+        byte[] archive = "not a tar archive".getBytes(StandardCharsets.UTF_8);
+        StubHttpClient client = new StubHttpClient(request -> StubHttpClient.Reply.ok(archive));
+        ArtifactStore store = new ArtifactStore(client);
+        JdkInstaller installer = new JdkInstaller(target, store, command -> {
+            throw new IOException("tar not found");
+        });
+        JdkCatalog.JdkAsset asset = new JdkCatalog.JdkAsset("17.0.5+8", "jdk.tar.gz",
+                "https://example.com/jdk.tar.gz", sha256(archive));
+        IOException thrown = assertThrows(IOException.class, () -> installer.install(asset));
+        assertTrue(thrown.getMessage().contains("The 'tar' utility is required"), thrown.getMessage());
+        assertFalse(Files.exists(target.resolve("jdks/temurin-17.0.5+8")));
+    }
+
+    @Test
+    void installReportsIoFailureWhenTarCannotStart() throws Exception {
+        Path target = temp.resolve("cache");
+        byte[] archive = "not a tar archive".getBytes(StandardCharsets.UTF_8);
+        StubHttpClient client = new StubHttpClient(request -> StubHttpClient.Reply.ok(archive));
+        ArtifactStore store = new ArtifactStore(client);
+        JdkInstaller installer = new JdkInstaller(target, store, command -> {
+            if (command.contains("--version")) {
+                return new ProcessBuilder("true").start();
+            }
+            throw new IOException("tar broke");
+        });
+        JdkCatalog.JdkAsset asset = new JdkCatalog.JdkAsset("17.0.5+8", "jdk.tar.gz",
+                "https://example.com/jdk.tar.gz", sha256(archive));
+        IOException thrown = assertThrows(IOException.class, () -> installer.install(asset));
+        assertTrue(thrown.getMessage().contains("The 'tar' utility is required"), thrown.getMessage());
+        assertInstanceOf(IOException.class, thrown.getCause());
+        assertFalse(Files.exists(target.resolve("jdks/temurin-17.0.5+8")));
+    }
+
     private static String sha256(byte[] bytes) throws Exception {
         return java.util.HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes));
     }
