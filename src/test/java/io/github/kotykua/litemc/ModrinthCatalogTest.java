@@ -204,6 +204,64 @@ class ModrinthCatalogTest {
     }
 
     @Test
+    void rejectsInvalidSha1Checksum() {
+        assertThrows(IllegalArgumentException.class,
+                () -> new ModrinthFile("mod.jar", "https://example.com/mod.jar", "zzzz", 1L, true));
+        assertThrows(IllegalArgumentException.class,
+                () -> new ModrinthFile("mod.jar", "https://example.com/mod.jar", "00", 1L, true));
+        assertDoesNotThrow(() -> new ModrinthFile("mod.jar", "https://example.com/mod.jar", null, 1L, true));
+    }
+
+    @Test
+    void contentDirectoryMapsEveryCategory() {
+        assertEquals("mods", ModrinthCatalog.contentDirectory("mod"));
+        assertEquals("resourcepacks", ModrinthCatalog.contentDirectory("resourcepack"));
+        assertEquals("datapacks", ModrinthCatalog.contentDirectory("datapack"));
+        assertEquals("shaderpacks", ModrinthCatalog.contentDirectory("shader"));
+        assertEquals("modpacks", ModrinthCatalog.contentDirectory("modpack"));
+    }
+
+    @Test
+    void projectsRejectsMissingHits() throws Exception {
+        route("/search", "{\"hits\":null}");
+        IOException failure = assertThrows(IOException.class, () -> catalog.projects("mod"));
+        assertTrue(failure.getMessage().contains("Modrinth search returned no projects"));
+    }
+
+    @Test
+    void versionsRejectsInvalidFileEntry() throws Exception {
+        route("/project/broken/version", "[{\"id\":\"x\",\"version_number\":\"1\",\"version_type\":\"release\","
+                + "\"game_versions\":[\"1.20.1\"],\"loaders\":[],"
+                + "\"files\":[{\"url\":\"https://example.com/f.jar\"}]}]");
+        IOException failure = assertThrows(IOException.class, () -> catalog.versions("broken", "1.20.1"));
+        assertTrue(failure.getMessage().contains("Invalid Modrinth file entry"));
+    }
+
+    @Test
+    void installWithoutFilesReturnsEmptyList() throws Exception {
+        ModrinthVersion empty = new ModrinthVersion("id", "1.0", "release",
+                List.of("1.20.1"), List.of(), List.of());
+        List<Path> installed = catalog.install("mod", empty, cache.resolve("game"), progress -> {});
+        assertEquals(List.of(), installed);
+    }
+
+    @Test
+    void installsFileWithoutChecksum() throws Exception {
+        byte[] mod = "no-checksum-mod".getBytes(UTF_8);
+        file("/files/nosum.jar", mod);
+        route("/project/nosum/version", "[{\"id\":\"n\",\"version_number\":\"1\",\"version_type\":\"release\","
+                + "\"game_versions\":[\"1.20.1\"],\"loaders\":[],"
+                + "\"files\":[{\"filename\":\"nosum.jar\",\"url\":\"" + api.resolve("files/nosum.jar")
+                + "\",\"size\":" + mod.length + ",\"primary\":true}]}]");
+
+        ModrinthVersion version = catalog.versions("nosum", "1.20.1").get(0);
+        assertNull(version.files().get(0).sha1());
+        List<Path> installed = catalog.install("mod", version, cache.resolve("game"), progress -> {});
+        assertEquals(1, installed.size());
+        assertArrayEquals(mod, Files.readAllBytes(installed.get(0)));
+    }
+
+    @Test
     void resourcepackDatapackShaderAndModpackUseTheirOwnDirectory() throws Exception {
         byte[] pack = "pack-bytes".getBytes(UTF_8);
         String shaderJson = versionJson("bsl-shaders.zip",

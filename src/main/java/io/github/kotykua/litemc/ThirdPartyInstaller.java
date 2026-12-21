@@ -22,7 +22,13 @@ import java.util.zip.ZipFile;
 import static io.github.kotykua.litemc.Metadata.required;
 
 final class ThirdPartyInstaller {
-    private static final ReentrantLock LOCAL_INSTALL_LOCK = new ReentrantLock();
+    static final ReentrantLock LOCAL_INSTALL_LOCK = new ReentrantLock();
+
+    /**
+     * Timeout for installer processes; package-private so tests can shorten it instead of waiting
+     * minutes for an installer that never finishes.
+     */
+    static volatile long INSTALLER_TIMEOUT_MILLIS = TimeUnit.MINUTES.toMillis(10);
 
     private final ArtifactStore store;
     private final Installer installer;
@@ -212,7 +218,7 @@ final class ThirdPartyInstaller {
                 .redirectOutput(log.toFile())
                 .start();
         try {
-            if (!process.waitFor(10, TimeUnit.MINUTES)) {
+            if (!process.waitFor(INSTALLER_TIMEOUT_MILLIS, TimeUnit.MILLISECONDS)) {
                 throw new IOException("Installer timed out. Log: " + log);
             }
             if (process.exitValue() != 0) {
