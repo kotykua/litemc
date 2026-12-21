@@ -1,0 +1,53 @@
+version: 2
+
+updates:
+  # ── Gradle: Gson, JUnit BOM, плагін com.vanniktech.maven.publish ────────
+  - package-ecosystem: "gradle"
+    directory: "/"                      # build.gradle.kts у корені
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "07:00"
+      timezone: "Europe/Kyiv"
+    open-pull-requests-limit: 5
+    assignees: ["kotykua"]
+    labels: ["dependencies", "gradle"]
+    commit-message:
+      prefix: "build"
+      prefix-development: "build"
+      include: "scope"                  # build(deps): bump gson from ... to ...
+    # Захист ланцюга постачання: не чіпати щойно випущені версії
+    # (скомпрометовані релізи зазвичай виявляють за кілька днів).
+    # Security-оновлення ігнорують cooldown і розклад.
+    cooldown:
+      default-days: 7
+      semver-major-days: 30
+      semver-minor-days: 7
+      semver-patch-days: 3
+    groups:
+      # Усі minor/patch — один PR на тиждень. Мажори навмисно окремо:
+      # це бібліотека на Maven Central, мажор залежності може зламати
+      # сумісність (Gson 3.x, JUnit 7.x, новий maven-publish).
+      minor-and-patch:
+        patterns: ["*"]
+        update-types: ["minor", "patch"]
+
+  # ── GitHub Actions (якщо workflow ще немає — блок просто нічого не робить)
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "07:00"
+      timezone: "Europe/Kyiv"
+    open-pull-requests-limit: 5
+    assignees: ["kotykua"]
+    labels: ["dependencies", "github-actions"]
+    commit-message:
+      prefix: "ci"
+      include: "scope"
+    cooldown:
+      default-days: 7                   # після інцидентів типу tj-actions — обов'язково
+    groups:
+      actions:
+        patterns: ["*"]                 # усі екшени одним PR
