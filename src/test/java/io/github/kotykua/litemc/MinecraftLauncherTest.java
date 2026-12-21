@@ -195,6 +195,23 @@ class MinecraftLauncherTest {
     }
 
     @Test
+    void corruptedCachedCatalogIsDiscardedAndReplaced() throws Exception {
+        startServer();
+        statuses.put("/manifest", 500);
+        Path cache = temp.resolve("cache");
+        Files.createDirectories(cache);
+        Path manifest = cache.resolve("version-manifest-v2.json");
+        Files.writeString(manifest, "{ broken");
+        assertThrows(IOException.class, () -> launcher(cache).versions());
+        assertFalse(Files.isRegularFile(manifest));
+
+        statuses.remove("/manifest");
+        serveVanilla();
+        assertEquals("test", launcher(cache).versions().latestRelease());
+        assertTrue(Files.isRegularFile(manifest));
+    }
+
+    @Test
     void versionMetadataMustMatchRequestedIdAndBeStandalone() throws Exception {
         startServer();
         byte[] wrongId = json(Map.of("id", "other", "type", "release", "mainClass", "Main"));

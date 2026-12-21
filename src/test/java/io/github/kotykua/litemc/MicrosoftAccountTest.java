@@ -1,6 +1,7 @@
 package io.github.kotykua.litemc;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
@@ -9,9 +10,12 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.FileSystems;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.PosixFilePermission;
 import java.util.ArrayList;
+import java.util.Set;
 import java.util.concurrent.ExecutionException;
 import java.util.Collections;
 import java.util.List;
@@ -226,6 +230,17 @@ class MicrosoftAccountTest {
         assertEquals(account.accessToken(), loaded.accessToken());
         assertEquals(account.refreshToken(), loaded.refreshToken());
         assertEquals(account.xuid(), loaded.xuid());
+    }
+
+    @Test
+    void saveRestrictsAccountFileToOwnerOnPosixSystems() throws Exception {
+        Assumptions.assumeTrue(FileSystems.getDefault().supportedFileAttributeViews().contains("posix"));
+        MicrosoftAccount account = new MicrosoftAccount(http(), "test-client", "Player",
+                "11111111-2222-3333-4444-555555555555", "mc-token", "refresh-token", "xuid-9");
+        Path file = temp.resolve("accounts").resolve("player.json");
+        account.save(file);
+        assertEquals(Set.of(PosixFilePermission.OWNER_READ, PosixFilePermission.OWNER_WRITE),
+                Files.getPosixFilePermissions(file));
     }
 
     @Test
