@@ -31,7 +31,7 @@ LiteMC is a small, dependency-light Java library for Minecraft: Java Edition lau
 
 ## Installation
 
-LiteMC isn't published to Maven Central yet. Coordinates from `build.gradle.kts`: group `io.github.kotykua`, artifact `litemc`, version `1.0-SNAPSHOT`.
+LiteMC is published to Maven Central. Coordinates from `build.gradle.kts`: group `io.github.kotykua`, artifact `litemc` (version comes from the `releaseVersion` Gradle property). Published artifact: <https://central.sonatype.com/artifact/io.github.kotykua/litemc>.
 
 <details>
 <summary>Gradle (Kotlin DSL)</summary>
