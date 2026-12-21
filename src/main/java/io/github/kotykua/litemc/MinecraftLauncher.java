@@ -332,6 +332,8 @@ public final class MinecraftLauncher {
             try {
                 snapshot = parseCatalog(Files.readString(file));
             } catch (IOException cachedFailure) {
+                // Пошкоджену локальну копію маніфесту видаляємо, щоб наступний виклик завантажив свіжу.
+                Files.deleteIfExists(file);
                 onlineFailure.addSuppressed(cachedFailure);
                 throw onlineFailure;
             }
