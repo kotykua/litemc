@@ -23,6 +23,18 @@ jobs:
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
 
+      # Додано: Збірка проекту для отримання .jar файлу
+      - name: Build JAR
+        run: ./gradlew build
+
+      # Додано: Збереження .jar файлу в розділ Artifacts
+      - name: Upload JAR artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: plugin-jar
+          path: build/libs/*.jar
+          retention-days: 30
+
       - name: Publish and release to Maven Central
         # ${GITHUB_REF_NAME#v} автоматично видаляє літеру 'v' з початку тегу (напр. v1.0.0 -> 1.0.0)
         run: ./gradlew publishToMavenCentral -PreleaseVersion="${GITHUB_REF_NAME#v}" --no-configuration-cache
