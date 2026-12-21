@@ -63,7 +63,9 @@ public final class MicrosoftAccount {
     private static final String MINECRAFT_PROFILE = "https://api.minecraftservices.com/minecraft/profile";
 
     private static final String SCOPE = "XboxLive.signin offline_access";
-    private static final int LOGIN_TIMEOUT_MINUTES = 5;
+    private static final long DEFAULT_LOGIN_TIMEOUT_MILLIS = TimeUnit.MINUTES.toMillis(5);
+    /** Kept volatile and package-private so tests can shorten it instead of waiting minutes. */
+    static volatile long LOGIN_TIMEOUT_MILLIS = DEFAULT_LOGIN_TIMEOUT_MILLIS;
 
     private final HttpClient http;
     private final String clientId;
@@ -183,7 +185,7 @@ public final class MicrosoftAccount {
             listener.accept(new MicrosoftLoginProgress(MicrosoftLoginProgress.Stage.WAITING_FOR_AUTHORIZATION, null));
             String code;
             try {
-                code = authorizationCode.get(LOGIN_TIMEOUT_MINUTES, TimeUnit.MINUTES);
+                code = authorizationCode.get(LOGIN_TIMEOUT_MILLIS, TimeUnit.MILLISECONDS);
             } catch (TimeoutException timeout) {
                 throw new IOException("Timed out waiting for Microsoft authorization in the browser", timeout);
             } catch (ExecutionException failure) {
@@ -364,12 +366,10 @@ public final class MicrosoftAccount {
     }
 
     private static void openBrowser(URI url) {
-        if (java.awt.Desktop.isDesktopSupported()) {
-            try {
-                java.awt.Desktop.getDesktop().browse(url);
-            } catch (Exception ignored) {
-                // The listener still receives the URL via the BROWSER_URL stage.
-            }
+        try {
+            java.awt.Desktop.getDesktop().browse(url);
+        } catch (Exception ignored) {
+            // The listener still receives the URL via the BROWSER_URL stage.
         }
     }
 

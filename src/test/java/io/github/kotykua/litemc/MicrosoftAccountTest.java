@@ -249,6 +249,286 @@ class MicrosoftAccountTest {
                 () -> MicrosoftAccount.login(null, null, item -> {}));
     }
 
+    @Test
+    void publicLoginDelegatesToDefaultClientAndReportsBrowserErrors() throws Exception {
+        List<MicrosoftLoginProgress> progress = Collections.synchronizedList(new ArrayList<>());
+        ExecutorService executor = Executors.newSingleThreadExecutor();
+        Future<MicrosoftAccount> future = executor.submit(() ->
+                MicrosoftAccount.login("test-client", progress::add));
+        try {
+            MicrosoftLoginProgress browser = awaitStage(progress, MicrosoftLoginProgress.Stage.BROWSER_URL);
+            String state = queryParam(browser.url().getQuery(), "state");
+            URI redirectUri = URI.create(queryParam(browser.url().getQuery(), "redirect_uri"));
+            HttpClient browserClient = HttpClient.newHttpClient();
+            URI hit = URI.create("http://127.0.0.1:" + redirectUri.getPort()
+                    + "/?error=access_denied&error_description=user+aborted&state=" + state);
+            browserClient.send(HttpRequest.newBuilder(hit).GET().build(), HttpResponse.BodyHandlers.ofString());
+
+            ExecutionException failure = assertThrows(ExecutionException.class, () -> future.get(30, TimeUnit.SECONDS));
+            Throwable root = failure.getCause();
+            while (root.getCause() != null) {
+                root = root.getCause();
+            }
+            assertTrue(root.getMessage().contains("access_denied"), root.getMessage());
+        } finally {
+            executor.shutdownNow();
+        }
+    }
+
+    @Test
+    void callbackServerRejectsBadRequestsAndSurvivesAbortedConnections() throws Exception {
+        StubHttpClient client = new StubHttpClient(request -> ok("{\"access_token\":\"mc\"}"));
+        List<MicrosoftLoginProgress> progress = Collections.synchronizedList(new ArrayList<>());
+        ExecutorService executor = Executors.newSingleThreadExecutor();
+        Future<MicrosoftAccount> future = executor.submit(() ->
+                MicrosoftAccount.login(client, "test-client", progress::add));
+        try {
+            MicrosoftLoginProgress browser = awaitStage(progress, MicrosoftLoginProgress.Stage.BROWSER_URL);
+            String state = queryParam(browser.url().getQuery(), "state");
+            int port = URI.create(queryParam(browser.url().getQuery(), "redirect_uri")).getPort();
+
+            // A request without a query: parseQuery(null) yields no params and the state does not match.
+            HttpClient browserClient = HttpClient.newHttpClient();
+            HttpResponse<String> empty = browserClient.send(
+                    HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + "/")).GET().build(),
+                    HttpResponse.BodyHandlers.ofString());
+            assertEquals(400, empty.statusCode());
+            assertTrue(empty.body().contains("Unknown authorization state"));
+
+            // State matches, but no code and no error: the browser returned without a code.
+            HttpResponse<String> noCode = browserClient.send(
+                    HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + "/?state=" + state)).GET().build(),
+                    HttpResponse.BodyHandlers.ofString());
+            assertEquals(200, noCode.statusCode());
+
+            // Connections aborted before the response is written must not break the server.
+            for (int attempt = 0; attempt < 10; attempt++) {
+                try (var socket = new java.net.Socket("127.0.0.1", port)) {
+                    socket.setSoLinger(true, 0);
+                    var out = socket.getOutputStream();
+                    out.write(("GET /?state=" + state + " HTTP/1.1\r\nHost: localhost\r\n\r\n")
+                            .getBytes(StandardCharsets.UTF_8));
+                    out.flush();
+                } catch (java.io.IOException ignored) {
+                    // The server may already have stopped once the login finished.
+                }
+                Thread.sleep(10);
+            }
+
+            ExecutionException failure = assertThrows(ExecutionException.class, () -> future.get(30, TimeUnit.SECONDS));
+            Throwable root = failure.getCause();
+            while (root.getCause() != null) {
+                root = root.getCause();
+            }
+            assertTrue(root instanceof IOException, String.valueOf(root));
+            assertTrue(root.getMessage().contains("returned no code"), root.getMessage());
+        } finally {
+            executor.shutdownNow();
+        }
+    }
+
+    @Test
+    void loginTimesOutWhenBrowserNeverResponds() throws Exception {
+        StubHttpClient client = new StubHttpClient(request -> ok("{}"));
+        long original = MicrosoftAccount.LOGIN_TIMEOUT_MILLIS;
+        MicrosoftAccount.LOGIN_TIMEOUT_MILLIS = 200;
+        List<MicrosoftLoginProgress> progress = Collections.synchronizedList(new ArrayList<>());
+        ExecutorService executor = Executors.newSingleThreadExecutor();
+        Future<MicrosoftAccount> future = executor.submit(() ->
+                MicrosoftAccount.login(client, "test-client", progress::add));
+        try {
+            awaitStage(progress, MicrosoftLoginProgress.Stage.WAITING_FOR_AUTHORIZATION);
+            ExecutionException failure = assertThrows(ExecutionException.class, () -> future.get(30, TimeUnit.SECONDS));
+            assertTrue(failure.getCause() instanceof IOException);
+            assertTrue(failure.getCause().getMessage().contains("Timed out waiting for Microsoft authorization"),
+                    failure.getCause().getMessage());
+        } finally {
+            MicrosoftAccount.LOGIN_TIMEOUT_MILLIS = original;
+            executor.shutdownNow();
+        }
+    }
+
+    @Test
+    void loginPropagatesInterruptionWhileWaitingForAuthorization() throws Exception {
+        StubHttpClient client = new StubHttpClient(request -> ok("{}"));
+        List<MicrosoftLoginProgress> progress = Collections.synchronizedList(new ArrayList<>());
+        var failure = new java.util.concurrent.atomic.AtomicReference<Throwable>();
+        Thread worker = new Thread(() -> {
+            try {
+                MicrosoftAccount.login(client, "test-client", progress::add);
+            } catch (Throwable thrown) {
+                failure.set(thrown);
+            }
+        });
+        worker.start();
+        try {
+            awaitStage(progress, MicrosoftLoginProgress.Stage.WAITING_FOR_AUTHORIZATION);
+            worker.interrupt();
+            worker.join(5000);
+            assertFalse(worker.isAlive(), "login thread should exit on interruption");
+            assertInstanceOf(InterruptedException.class, failure.get());
+        } finally {
+            worker.interrupt();
+            worker.join(5000);
+        }
+    }
+
+    @Test
+    void loadRejectsIncompleteAccountFiles() throws Exception {
+        Path incomplete = temp.resolve("incomplete.json");
+        Files.writeString(incomplete, "{\"username\":\"Player\"}");
+        IOException failure = assertThrows(IOException.class, () -> MicrosoftAccount.load(incomplete));
+        assertTrue(failure.getMessage().contains("Incomplete Microsoft account file"));
+    }
+
+    @Test
+    void tokenExchangeReportsHttpErrorsFromMicrosoft() throws Exception {
+        StubHttpClient client = new StubHttpClient(request ->
+                request.uri().equals(MSA_TOKEN) ? StubHttpClient.Reply.status(500) : ok("{}"));
+        List<MicrosoftLoginProgress> progress = Collections.synchronizedList(new ArrayList<>());
+        ExecutorService executor = Executors.newSingleThreadExecutor();
+        Future<MicrosoftAccount> future = executor.submit(() ->
+                MicrosoftAccount.login(client, "test-client", progress::add));
+        try {
+            MicrosoftLoginProgress browser = awaitStage(progress, MicrosoftLoginProgress.Stage.BROWSER_URL);
+            String state = queryParam(browser.url().getQuery(), "state");
+            URI redirectUri = URI.create(queryParam(browser.url().getQuery(), "redirect_uri"));
+            HttpClient browserClient = HttpClient.newHttpClient();
+            URI hit = URI.create("http://127.0.0.1:" + redirectUri.getPort() + "/?code=abc&state=" + state);
+            browserClient.send(HttpRequest.newBuilder(hit).GET().build(), HttpResponse.BodyHandlers.ofString());
+
+            ExecutionException failure = assertThrows(ExecutionException.class, () -> future.get(30, TimeUnit.SECONDS));
+            assertTrue(failure.getCause() instanceof IOException);
+            assertTrue(failure.getCause().getMessage().contains("failed with HTTP 500"),
+                    failure.getCause().getMessage());
+        } finally {
+            executor.shutdownNow();
+        }
+    }
+
+    @Test
+    void profileFetchReportsHttpErrors() throws Exception {
+        StubHttpClient client = new StubHttpClient(request -> {
+            if (request.uri().equals(MSA_TOKEN)) {
+                return ok("{\"access_token\":\"msa\",\"refresh_token\":\"refresh\"}");
+            }
+            if (request.uri().equals(XBL)) {
+                return ok("{\"Token\":\"xbl\",\"DisplayClaims\":{\"xui\":[{\"uhs\":\"uhs\"}]}}");
+            }
+            if (request.uri().equals(XSTS)) {
+                return ok("{\"Token\":\"xsts\",\"DisplayClaims\":{\"xui\":[{\"uhs\":\"uhs\",\"xid\":\"42\"}]}}");
+            }
+            if (request.uri().equals(MC_LOGIN)) {
+                return ok("{\"access_token\":\"mc\"}");
+            }
+            if (request.uri().equals(MC_PROFILE)) {
+                return StubHttpClient.Reply.status(500);
+            }
+            return StubHttpClient.Reply.status(404);
+        });
+        List<MicrosoftLoginProgress> progress = Collections.synchronizedList(new ArrayList<>());
+        ExecutorService executor = Executors.newSingleThreadExecutor();
+        Future<MicrosoftAccount> future = executor.submit(() ->
+                MicrosoftAccount.login(client, "test-client", progress::add));
+        try {
+            MicrosoftLoginProgress browser = awaitStage(progress, MicrosoftLoginProgress.Stage.BROWSER_URL);
+            String state = queryParam(browser.url().getQuery(), "state");
+            URI redirectUri = URI.create(queryParam(browser.url().getQuery(), "redirect_uri"));
+            HttpClient browserClient = HttpClient.newHttpClient();
+            URI hit = URI.create("http://127.0.0.1:" + redirectUri.getPort() + "/?code=abc&state=" + state);
+            browserClient.send(HttpRequest.newBuilder(hit).GET().build(), HttpResponse.BodyHandlers.ofString());
+
+            ExecutionException failure = assertThrows(ExecutionException.class, () -> future.get(30, TimeUnit.SECONDS));
+            assertTrue(failure.getCause() instanceof IOException);
+            assertTrue(failure.getCause().getMessage().contains("failed with HTTP 500"),
+                    failure.getCause().getMessage());
+        } finally {
+            executor.shutdownNow();
+        }
+    }
+
+    @Test
+    void readTokensReportsErrorResponse() throws Exception {
+        StubHttpClient client = new StubHttpClient(request ->
+                request.uri().equals(MSA_TOKEN)
+                        ? ok("{\"error\":\"invalid_grant\",\"error_description\":\"bad code\"}")
+                        : ok("{}"));
+        List<MicrosoftLoginProgress> progress = Collections.synchronizedList(new ArrayList<>());
+        ExecutorService executor = Executors.newSingleThreadExecutor();
+        Future<MicrosoftAccount> future = executor.submit(() ->
+                MicrosoftAccount.login(client, "test-client", progress::add));
+        try {
+            MicrosoftLoginProgress browser = awaitStage(progress, MicrosoftLoginProgress.Stage.BROWSER_URL);
+            String state = queryParam(browser.url().getQuery(), "state");
+            URI redirectUri = URI.create(queryParam(browser.url().getQuery(), "redirect_uri"));
+            HttpClient browserClient = HttpClient.newHttpClient();
+            URI hit = URI.create("http://127.0.0.1:" + redirectUri.getPort() + "/?code=abc&state=" + state);
+            browserClient.send(HttpRequest.newBuilder(hit).GET().build(), HttpResponse.BodyHandlers.ofString());
+
+            ExecutionException failure = assertThrows(ExecutionException.class, () -> future.get(30, TimeUnit.SECONDS));
+            assertTrue(failure.getCause() instanceof IOException);
+            assertTrue(failure.getCause().getMessage().contains("invalid_grant"),
+                    failure.getCause().getMessage());
+        } finally {
+            executor.shutdownNow();
+        }
+    }
+
+    @Test
+    void readTokensRejectsInvalidJson() throws Exception {
+        StubHttpClient client = new StubHttpClient(request ->
+                request.uri().equals(MSA_TOKEN) ? ok("not json") : ok("{}"));
+        List<MicrosoftLoginProgress> progress = Collections.synchronizedList(new ArrayList<>());
+        ExecutorService executor = Executors.newSingleThreadExecutor();
+        Future<MicrosoftAccount> future = executor.submit(() ->
+                MicrosoftAccount.login(client, "test-client", progress::add));
+        try {
+            MicrosoftLoginProgress browser = awaitStage(progress, MicrosoftLoginProgress.Stage.BROWSER_URL);
+            String state = queryParam(browser.url().getQuery(), "state");
+            URI redirectUri = URI.create(queryParam(browser.url().getQuery(), "redirect_uri"));
+            HttpClient browserClient = HttpClient.newHttpClient();
+            URI hit = URI.create("http://127.0.0.1:" + redirectUri.getPort() + "/?code=abc&state=" + state);
+            browserClient.send(HttpRequest.newBuilder(hit).GET().build(), HttpResponse.BodyHandlers.ofString());
+
+            ExecutionException failure = assertThrows(ExecutionException.class, () -> future.get(30, TimeUnit.SECONDS));
+            assertTrue(failure.getCause() instanceof IOException);
+            assertTrue(failure.getCause().getMessage().contains("Invalid Microsoft response"),
+                    failure.getCause().getMessage());
+        } finally {
+            executor.shutdownNow();
+        }
+    }
+
+    @Test
+    void loginFailsWhenSha256IsUnavailable() throws Exception {
+        java.security.Provider[] providers = java.security.Security.getProviders();
+        try {
+            for (java.security.Provider provider : providers) {
+                java.security.Security.removeProvider(provider.getName());
+            }
+            MicrosoftAccount.httpClient(); // ensure the class is initialized before providers disappear
+            StubHttpClient client = new StubHttpClient(request -> ok("{}"));
+            IOException failure = assertThrows(IOException.class,
+                    () -> MicrosoftAccount.login(client, "test-client", item -> {}));
+            assertTrue(failure.getMessage().contains("SHA-256 is unavailable"), failure.getMessage());
+        } finally {
+            for (int i = 0; i < providers.length; i++) {
+                java.security.Security.insertProviderAt(providers[i], i + 1);
+            }
+        }
+    }
+
+    @Test
+    void constructorRejectsMissingFieldsAndAcceptsNullXuid() {
+        assertThrows(IllegalStateException.class,
+                () -> new MicrosoftAccount(http(), "client", null, "uuid", "token", "refresh", null));
+        assertThrows(IllegalStateException.class,
+                () -> new MicrosoftAccount(http(), "client", "Player", null, "token", "refresh", null));
+        assertThrows(IllegalStateException.class,
+                () -> new MicrosoftAccount(http(), "client", "Player", "uuid", null, "refresh", null));
+        assertEquals("", new MicrosoftAccount(http(), "client", "Player", "uuid", "token", "refresh", null).xuid());
+    }
+
     // --- helpers ---
 
     private static HttpClient http() {

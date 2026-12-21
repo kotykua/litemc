@@ -260,6 +260,29 @@ class ThirdPartyInstallerTest {
         assertTrue(failure.getMessage().contains("Could not locate the LiteMC classes"), failure.getMessage());
     }
 
+    @Test
+    void installerProcessTimeoutIsReportedAndChildIsKilled() throws Exception {
+        long original = ThirdPartyInstaller.INSTALLER_TIMEOUT_MILLIS;
+        ThirdPartyInstaller.INSTALLER_TIMEOUT_MILLIS = 100;
+        try {
+            Metadata.Client vanilla = vanilla("1.20.1");
+            Path root = temp.resolve("timeout");
+            Path classes = compileFixture("SleepingInstaller.java", "SleepingInstaller.java");
+            Path jar = executableJar(temp.resolve("slow-installer.jar"),
+                    Map.of("fixtures/SleepingInstaller.class",
+                                    Files.readAllBytes(classes.resolve("fixtures/SleepingInstaller.class")),
+                            "install_profile.json",
+                                    "{\"minecraft\":\"1.20.1\",\"version\":\"1.20.1-forge-47.0.0\"}"
+                                            .getBytes(StandardCharsets.UTF_8)),
+                    "fixtures.SleepingInstaller");
+            IOException thrown = assertThrows(IOException.class,
+                    () -> installer().forge(root, jar, vanilla, false));
+            assertTrue(thrown.getMessage().contains("Installer timed out"), thrown.getMessage());
+        } finally {
+            ThirdPartyInstaller.INSTALLER_TIMEOUT_MILLIS = original;
+        }
+    }
+
     private ThirdPartyInstaller installer() {
         ArtifactStore store = new ArtifactStore(java.net.http.HttpClient.newHttpClient());
         Installer installer = new Installer(temp.resolve("cache"), store,
