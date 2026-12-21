@@ -109,6 +109,18 @@ class InstallationTest {
     }
 
     @Test
+    void staleNativesDirectoriesAreCleanedBeforeLaunch() throws Exception {
+        Path stale = temp.resolve("natives").resolve("run-stale");
+        Files.createDirectories(stale);
+        Files.writeString(stale.resolve("old.bin"), "stale", StandardCharsets.UTF_8);
+        Path java = fakeJava("java-stale");
+        Installation installed = installation(legacyClient("--demo"), null, List.of());
+        Process process = installed.launch(new LaunchOptions(java, 256), "Player");
+        assertTrue(process.waitFor(10, TimeUnit.SECONDS));
+        assertFalse(Files.exists(stale));
+    }
+
+    @Test
     void legacyClientWithResolutionAddsWidthAndHeight() throws Exception {
         Path java = fakeJava("java-legacy");
         Installation installed = installation(legacyClient("${auth_player_name} --demo"), null, List.of());
