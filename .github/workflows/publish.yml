@@ -40,4 +40,4 @@ jobs:
           tag="${GITHUB_REF_NAME#v}"
           url="https://central.sonatype.com/artifact/io.github.kotykua/litemc/${tag}"
           current="$(gh release view "$GITHUB_REF_NAME" --json body --jq .body)"
-          gh release edit "$GITHUB_REF_NAME" --body "${current}"$'\n\nPublished on Maven Central: '"$url"
+          gh release edit "$GITHUB_REF_NAME" --notes "${current}"$'\n\nPublished on Maven Central: '"$url"
