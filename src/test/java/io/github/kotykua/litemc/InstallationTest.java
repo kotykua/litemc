@@ -20,10 +20,22 @@ class InstallationTest {
     private Path fakeJava(String name) throws IOException {
         Path script = temp.resolve(name);
         Path argsFile = temp.resolve(name + ".args");
-        String content = "#!/bin/sh\nprintf '%s\\n' \"$@\" > '" + argsFile + "'\n";
+        String content = "#!/bin/sh\n"
+                + "if [ \"$1\" = \"-version\" ]; then printf 'openjdk version \"17.0.2\"\\n'; exit 0; fi\n"
+                + "printf '%s\\n' \"$@\" > '" + argsFile + "'\n";
         Files.writeString(script, content, StandardCharsets.UTF_8);
         assertTrue(script.toFile().setExecutable(true));
         return script;
+    }
+
+    private Path fakeJdk(Path root, int majorVersion) throws IOException {
+        Path bin = root.resolve("bin");
+        Files.createDirectories(bin);
+        Path java = bin.resolve("java");
+        Files.writeString(java, "#!/bin/sh\nprintf '%s\\n' \"$@\"\n", StandardCharsets.UTF_8);
+        java.toFile().setExecutable(true);
+        Files.writeString(root.resolve("release"), "JAVA_VERSION=\"" + majorVersion + ".0.2\"\n", StandardCharsets.UTF_8);
+        return java;
     }
 
     private Installation installation(Metadata.Client client, Path loggingFile, List<Installation.NativeArchive> natives) throws IOException {
@@ -61,6 +73,39 @@ class InstallationTest {
         Path notExecutable = Files.writeString(temp.resolve("plain-java"), "#!/bin/sh\n");
         var notRunnable = new LaunchOptions(notExecutable, 256);
         assertThrows(IOException.class, () -> installed.launch(notRunnable, "Player"));
+    }
+
+    @Test
+    void rejectsJavaExecutableWhoseVersionIsTooOld() throws Exception {
+        Path java = temp.resolve("java-old");
+        Path argsFile = temp.resolve("java-old.args");
+        String content = "#!/bin/sh\n"
+                + "if [ \"$1\" = \"-version\" ]; then printf 'java version \"11.0.2\"\\n'; exit 0; fi\n"
+                + "printf '%s\\n' \"$@\" > '" + argsFile + "'\n";
+        Files.writeString(java, content, StandardCharsets.UTF_8);
+        assertTrue(java.toFile().setExecutable(true));
+        Installation installed = installation(legacyClient("--demo"), null, List.of());
+        IOException failure = assertThrows(IOException.class,
+                () -> installed.launch(new LaunchOptions(java, 256), "Player"));
+        assertTrue(failure.getMessage().contains("Java 11 is too old for Minecraft v"), failure.getMessage());
+    }
+
+    @Test
+    void javaVersionIsReadFromTheReleaseFile() throws Exception {
+        Path java = fakeJdk(temp.resolve("jdk-old"), 11);
+        Installation installed = installation(legacyClient("--demo"), null, List.of());
+        IOException failure = assertThrows(IOException.class,
+                () -> installed.launch(new LaunchOptions(java, 256), "Player"));
+        assertTrue(failure.getMessage().contains("Java 11 is too old for Minecraft v"), failure.getMessage());
+    }
+
+    @Test
+    void releaseFileJavaVersionSatisfiesRequirement() throws Exception {
+        Path java = fakeJdk(temp.resolve("jdk"), 17);
+        Installation installed = installation(legacyClient("--demo"), null, List.of());
+        Process process = installed.launch(new LaunchOptions(java, 256), "Player");
+        assertTrue(process.waitFor(10, TimeUnit.SECONDS));
+        assertEquals(0, process.exitValue());
     }
 
     @Test

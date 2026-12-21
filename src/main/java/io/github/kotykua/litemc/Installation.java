@@ -75,6 +75,7 @@ public final class Installation {
         if (!Files.isRegularFile(options.javaExecutable()) || !Files.isExecutable(options.javaExecutable())) {
             throw new IOException("Java executable is missing or cannot run: " + options.javaExecutable());
         }
+        requireJava(options.javaExecutable());
 
         Files.createDirectories(layout.nativesRoot());
         Path natives = Files.createTempDirectory(layout.nativesRoot(), "run-");
@@ -95,6 +96,14 @@ public final class Installation {
             if (!started) {
                 cleanDirectory(natives);
             }
+        }
+    }
+
+    private void requireJava(Path javaExecutable) throws IOException {
+        int actual = JavaVersion.majorVersion(javaExecutable);
+        if (actual < version.javaMajorVersion()) {
+            throw new IOException("Java " + actual + " is too old for Minecraft " + version.id()
+                    + ": requires Java " + version.javaMajorVersion());
         }
     }
 
