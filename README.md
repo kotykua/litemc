@@ -1,149 +1,210 @@
+<div align="center">
+
 # LiteMC
 
-LiteMC — Java-бібліотека для лаунчерів Minecraft Java Edition. Вона встановлює ванільні й модифіковані клієнти та запускає їх за нікнеймом з окремими ігровими папками. Бібліотека працює на Java 17+. Потрібну для гри версію Java показує `Installation.version().javaMajorVersion()`.
+**A Java library for Minecraft: Java Edition launchers.** Install vanilla and modded clients into isolated game directories and launch them with a nickname or a Microsoft (Xbox) account.
 
-## Підключення до Gradle
+<p align="center">
+  <a href="https://github.com/kotykua/litemc"><img src="https://img.shields.io/badge/Java-17%2B-007396?logo=java&logoColor=white&style=for-the-badge" alt="Java 17+"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache_2.0-4caf50?style=for-the-badge" alt="Apache License 2.0"></a>
+  <a href="https://github.com/kotykua/litemc"><img src="https://img.shields.io/badge/GitHub-kotykua%2Flitemc-24292f?logo=github&logoColor=white&style=for-the-badge" alt="GitHub repository"></a>
+</p>
 
-Для сусідніх проєктів цей рядок можна додати у `settings.gradle.kts` лаунчера.
+<p align="center">
+  [Features](#features) • [Installation](#installation) • [Quick Start](#quick-start) • [Usage](#usage) • [API Overview](#api-overview) • [Building](#building) • [License](#license)
+</p>
+
+</div>
+
+LiteMC is a small, dependency-light Java library for Minecraft: Java Edition launchers. It installs vanilla and modded clients into isolated game directories and starts them with an offline nickname or a Microsoft (Xbox/MSA) account — no launcher binary bundled, just a library for your launcher.
+
+## Features
+
+- 📦 **Vanilla clients** — Install Minecraft Java Edition versions from Mojang's version manifest (release, snapshot, old_beta, old_alpha) with SHA-1 verified downloads.
+- 🔌 **Mod loaders** — Forge, NeoForge, Fabric, Quilt and LiteLoader via their official metadata APIs and installers.
+- 🌫️ **OptiFine** — Discover builds via BMCLAPI with server-provided SHA-1 verification and installer JAR validation; local installer JARs supported.
+- 🧩 **Modrinth content** — Install mods, resource packs, data packs, shaders and modpacks into the matching folders of a game directory.
+- ☕ **JDK installs** — Download Eclipse Temurin JDKs from the Adoptium API for the current platform (`installJdk()`, `installJdkFor(version)`).
+- 🔐 **Microsoft accounts** — Interactive MSA/Xbox sign-in in the browser (OAuth 2.0 + PKCE), token exchange through Xbox Live/XSTS, saved JSON accounts with token refresh.
+- 🎮 **Client launch** — Launch a client with an offline nickname (1–16 printable ASCII, no spaces) or an online Microsoft account; `LaunchOptions` controls heap, resolution and extra JVM arguments.
+- ⚙️ **Robust downloads** — Parallel downloads, MD5/SHA-1/SHA-256 checksum and size verification, atomic file moves, retries and HTTPS-only redirect chains.
+
+## Installation
+
+LiteMC isn't published to Maven Central yet. Coordinates from `build.gradle.kts`: group `io.github.kotykua`, artifact `litemc`, version `1.0-SNAPSHOT`.
+
+<details>
+<summary>Gradle (Kotlin DSL)</summary>
+
+`settings.gradle.kts`:
 
 ```kotlin
 includeBuild("../litemc")
 ```
 
-Залежність для `build.gradle.kts` лаунчера.
+`build.gradle.kts`:
 
 ```kotlin
-repositories {
-    mavenCentral()
-}
-
 dependencies {
     implementation("io.github.kotykua:litemc:1.0-SNAPSHOT")
 }
 ```
 
-Також можна виконати `./gradlew publishToMavenLocal` у LiteMC і додати `mavenLocal()` у репозиторії лаунчера.
+</details>
 
-## Встановлення та запуск за нікнеймом
+<details>
+<summary>Gradle (Groovy)</summary>
 
-Перший аргумент прикладу — шлях до `java` або `java.exe` потрібної версії. Другий аргумент — нікнейм гравця. Метод `versionInfo()` повертає вимоги до Java ще до завантаження клієнта.
+`settings.gradle`:
+
+```groovy
+includeBuild("../litemc")
+```
+
+`build.gradle`:
+
+```groovy
+dependencies {
+    implementation 'io.github.kotykua:litemc:1.0-SNAPSHOT'
+}
+```
+
+</details>
+
+<details>
+<summary>Maven</summary>
+
+Install the built JAR into your local repository first:
+
+```bash
+mvn install:install-file -Dfile=litemc-1.0-SNAPSHOT.jar -DgroupId=io.github.kotykua \
+    -DartifactId=litemc -Dversion=1.0-SNAPSHOT -Dpackaging=jar
+```
+
+Then add:
+
+```xml
+<dependency>
+    <groupId>io.github.kotykua</groupId>
+    <artifactId>litemc</artifactId>
+    <version>1.0-SNAPSHOT</version>
+</dependency>
+```
+
+</details>
+
+## Quick Start
 
 ```java
 import io.github.kotykua.litemc.LaunchOptions;
 import io.github.kotykua.litemc.MinecraftLauncher;
+import io.github.kotykua.litemc.VersionInfo;
 
 import java.nio.file.Path;
 
 public class Main {
     public static void main(String[] args) throws Exception {
+        // Shared cache: version metadata, libraries and downloads are reused between instances.
         var launcher = new MinecraftLauncher(Path.of("launcher-data", "cache"));
-        var catalog = launcher.versions();
-        var version = launcher.versionInfo(catalog.latestRelease());
 
-        if (args.length != 2) {
-            System.out.printf("Передай шлях до Java та нікнейм. Minecraft %s потребує Java %d.%n",
-                    version.id(), version.javaMajorVersion());
-            return;
-        }
+        // Install the Temurin JDK required to run the game (first run needs internet).
+        Path jdk = launcher.installJdk();
 
-        var installation = launcher.install(version.id(), Path.of("instances", "vanilla"), progress -> {
-            if (progress.completed() % 100 == 0 || progress.completed() == progress.total()) {
-                System.out.printf("Файли: %d/%d%n", progress.completed(), progress.total());
-            }
-        });
+        // Resolve the latest release — no client files are downloaded yet.
+        VersionInfo version = launcher.versionInfo(launcher.versions().latestRelease());
 
-        var options = new LaunchOptions(Path.of(args[0]), 2048);
-        var game = installation.launch(options, args[1]);
-        try (var output = game.getInputStream()) {
-            output.transferTo(System.out);
-        }
-        System.out.println("Код завершення Minecraft: " + game.waitFor());
+        // Install the client into its own game directory with per-file progress.
+        var installation = launcher.install(version.id(), Path.of("instances", "vanilla"),
+                progress -> System.out.printf("%d/%d %s%n",
+                        progress.completed(), progress.total(), progress.file()));
+
+        // Launch with an offline nickname (1–16 printable ASCII, no spaces).
+        var options = new LaunchOptions(Path.of(jdk.toString(), "bin", "java"), 2048);
+        Process game = installation.launch(options, "Player");
+
+        // Standard error is merged into the input stream; drain it while the game runs.
+        game.getInputStream().transferTo(System.out);
+        System.out.println("Exit code: " + game.waitFor());
     }
 }
 ```
 
-`launch(options, playerName)` запускає звичайну гру з локальним профілем. Нікнейм може містити від 1 до 16 видимих ASCII-символів без пробілів. Використовуй той самий нікнейм із тим самим регістром, щоб зберегти UUID гравця. Для першого встановлення версії потрібен інтернет. Після завантаження файлів в одиночний світ можна зайти без мережі.
+## Usage
 
-## Модлоадери та клієнти
-
-| Компонент | Встановлення |
-| --- | --- |
-| Forge, NeoForge | LiteMC завантажує офіційний інсталятор і готує профіль клієнта в окремій папці кешу. |
-| Fabric, Quilt | LiteMC завантажує профіль через офіційний API й додає бібліотеки до вибраної версії Minecraft. |
-| LiteLoader | LiteMC бере збірку для історичної версії Minecraft з каталогу LiteLoader. Для Minecraft 1.12.2 потрібна Java 8, а на Linux з X11 клієнт LWJGL 2 викликає `xrandr`. |
-| OptiFine | LiteMC завантажує інсталятор через BMCLAPI й готує окремий профіль. Також можна передати локальний JAR. [Документація BMCLAPI](https://bmclapidoc.bangbang93.com/) |
-
-Приклад з Fabric. Перед вибором збірки можна показати користувачеві результат `loaderVersions(Loader.FABRIC, "1.20.1")`.
+**Mod loaders** — list versions first, then install:
 
 ```java
 import io.github.kotykua.litemc.Loader;
 
-var fabric = launcher.install(Loader.FABRIC, "1.20.1", "0.16.14", Path.of("instances", "fabric"));
-var game = fabric.launch(options, "MyNickname");
+// loaderVersions(Loader.FABRIC, "1.20.1") lists available loader builds
+var fabric = launcher.install(Loader.FABRIC, "1.20.1", "0.16.14",
+        Path.of("instances", "fabric"));
+Process game = fabric.launch(options, "MyNickname");
 ```
 
-Для Forge, NeoForge, Quilt і LiteLoader використовуй той самий метод з відповідним значенням `Loader` і версією з `loaderVersions()`. Моди для конкретного інстансу можна покласти в його папку `mods`. Створюй окрему ігрову папку для кожного набору модів.
-
-Для OptiFine метод `optiFineVersions()` повертає всі збірки з BMCLAPI, а `optiFineVersions("1.20.1")` — збірки для конкретної версії Minecraft. Через `isPreview()` можна відфільтрувати тестові збірки. Поле `forge()` передає опис сумісності з каталогу.
+**OptiFine** — filter previews and install:
 
 ```java
-var version = launcher.optiFineVersions("1.20.1").stream()
-        .filter(build -> build.type().equals("HD_U") && build.patch().equals("I6"))
+var build = launcher.optiFineVersions("1.20.1").stream()
+        .filter(version -> !version.isPreview())
         .findFirst()
         .orElseThrow();
-var optiFine = launcher.installOptiFine(version, Path.of("instances", "optifine"));
-var game = optiFine.launch(options, "MyNickname");
+var optifine = launcher.installOptiFine(build, Path.of("instances", "optifine"));
 ```
 
-Завантажений JAR зберігається в кеші. Під час завантаження LiteMC перевіряє структуру інсталятора й контрольну суму, якщо її надає сервер. Зміни в кешованому JAR виявляються за локальною SHA-256. Для локальної копії викликай `installOptiFine(minecraftVersion, installerJar, gameDirectory)`.
-
-## Моди та контент з Modrinth
-
-LiteMC може читати проєкти з [Modrinth](https://modrinth.com) і завантажувати їхні збірки для певної версії Minecraft.
-
-- `modrinthProjects(category)` повертає проєкти категорії: `mod`, `resourcepack`, `datapack`, `shader`, `modpack`.
-- `modrinthVersions(projectSlug, minecraftVersion)` повертає збірки проєкта, що підтримують конкретну версію Minecraft.
-- `installModrinth(category, projectSlug, minecraftVersion, gameDirectory[, listener])` завантажує останню release-збірку у відповідну папку: `mods`, `resourcepacks`, `datapacks`, `shaderpacks`, `modpacks`.
+**Modrinth content** — installs into `mods/`, `resourcepacks/`, `datapacks/`, `shaderpacks/` or `modpacks/`:
 
 ```java
-var sodium = launcher.modrinthVersions("sodium", "1.20.1").stream()
-        .filter(version -> version.versionType().equals("release"))
-        .findFirst().orElseThrow();
-var files = launcher.installModrinth("mod", "sodium", "1.20.1", Path.of("instances", "sodium"));
+List<Path> files = launcher.installModrinth("mod", "sodium", "1.20.1",
+        Path.of("instances", "sodium"));
 ```
 
-## Робота з API
-
-- `versions()` оновлює каталог релізів, снапшотів та історичних версій. Якщо Mojang недоступний, бібліотека читає попередньо збережений каталог.
-- `install()` завантажує JAR клієнта, бібліотеки, ресурси та конфігурацію логування. Під час повторного виклику LiteMC перевіряє контрольні суми й розміри, якщо джерело їх надає, та повторно використовує файли з кешу.
-- `InstallProgress` відображає перевірені й завантажені файли. Callback викликається в потоці, який викликав `install()`. У GUI виконуй мережеві виклики в робочому потоці.
-- `LaunchOptions` приймає шлях до Java, ліміт пам’яті в MiB, роздільність та додаткові JVM-аргументи. Архітектура Java гри має збігатися з архітектурою Java лаунчера.
-- `launch()` повертає `Process` одразу після старту. Читай об’єднані stdout і stderr, поки гра працює, і використовуй `onExit()` або `waitFor()` для відстеження завершення.
-
-## Мікрософтові акаунти
-
-LiteMC підтримує вхід через Microsoft (Xbox / MSA) обліковий запис і запуск клієнта в режимі онлайн-авторизації:
+**Microsoft account** — browser-based OAuth sign-in, then launch online:
 
 ```java
-var launcher = new MinecraftLauncher(Path.of("launcher-data", "cache"));
-MicrosoftAccount account = launcher.loginMicrosoft("e41fdd9e-3e23-4102-8e89-4a7bf8493f22", progress -> {
+var account = launcher.loginMicrosoft("YOUR_CLIENT_ID", progress -> {
     if (progress.stage() == MicrosoftLoginProgress.Stage.BROWSER_URL) {
-        // Відкрийте progress.url() у браузері (бібліотека спробує відкрити сама)
         System.out.println(progress.url());
     }
 });
-Installation installation = launcher.install("1.20.1", Path.of("instances", "my-game"));
-Process game = installation.launch(new LaunchOptions(javaPath, 2048), account);
+Process game = installation.launch(options, account);
 ```
 
-Потрібно зареєструвати додаток у [Azure AD](https://portal.azure.com/#/create/Microsoft.Identity.Splash) типу „Mobile and desktop applications“ без клієнт-секрета з дозволами `XboxLive.signin` та `offline_access`; `clientId` — ідентифікатор цього додатка. У меню Authentication (Preview) → Settings увімкніть „Allow public client flows“ і збережіть. Після цього відправте Application (client) ID на схвалення у Mojang за формою [AppID Review](https://aka.ms/mce-reviewappid) (Potребується Tenant ID, контактний e-mail та обґрунтування; розгляд подається тижнями). Без цієї схвалення Minecraft Services відхилить вхід з помилкою „Invalid app registration”. Під час першого входу браузер запитає згоду на доступ до послуг Xbox Live та Minecraft. Аккаунт зберігається у `cache/accounts/microsoft/<uuid>.json`, його можна завантажити `MicrosoftAccount.load()` та оновити токени `account.refresh()`.
+Accounts are saved under `cache/accounts/microsoft/<uuid>.json`, loadable with `MicrosoftAccount.load()` and refreshable with `account.refresh()`.
 
-Запуск за локальним нікнеймом без облікового запису працює як раніше: `installation.launch(options, "Player")`.
+## API Overview
 
-Команда збирає бібліотеку й запускає тести.
+All classes live in the `io.github.kotykua.litemc` package.
+
+| Class | Purpose |
+|---|---|
+| `MinecraftLauncher` | Entry point: version catalog, installs, loaders, OptiFine, Modrinth, JDK installs and Microsoft login |
+| `Installation` | A prepared vanilla/modded client in its own game directory — launch offline with a nickname or online with a Microsoft account |
+| `LaunchOptions` (+ `LaunchOptions.Resolution`) | Java executable, max heap (MiB), optional window resolution, extra JVM arguments |
+| `VersionInfo` | Version id, type and required Java major version (`javaMajorVersion()`) |
+| `VersionCatalog` | Mojang version catalog: `latestRelease()`, `latestSnapshot()`, `require(id)` |
+| `Loader` | Supported loaders: `FORGE`, `NEOFORGE`, `FABRIC`, `QUILT`, `LITELOADER` |
+| `OptiFineVersion` | BMCLAPI build: MC version, type, patch, filename, forge note; `isPreview()` |
+| `ModrinthProject`, `ModrinthVersion`, `ModrinthFile` | Modrinth projects and their version files |
+| `MicrosoftAccount`, `MicrosoftLoginProgress` | MSA/Xbox login (OAuth + PKCE), token exchange, save/load/refresh; login stages |
+| `InstallProgress` | Per-file install progress: `completed()`, `total()`, `file()`, `downloaded()` |
+
+Internal classes — `ArtifactStore`, `Installer`, `LoaderCatalog`, `LoaderProfiles`, `Metadata`, `MavenArtifact`, `JdkCatalog`, `JdkInstaller`, `ModrinthCatalog`, `OptiFineCatalog`, `ThirdPartyInstaller` — handle downloads, manifests and third-party installers internally.
+
+## Building
 
 ```bash
+git clone https://github.com/kotykua/litemc.git
+cd litemc
 ./gradlew build
 ```
 
-Готовий JAR і JAR з вихідним кодом з’являться в `build/libs/`.
+Requires JDK 17+; Gradle 9.8 runs from the wrapper. Tests run on JUnit 5 and JaCoCo reports appear in `build/reports/jacoco`; the built JAR lands in `build/libs/`.
+
+## License
+
+LiteMC is released under the Apache License 2.0 — see [LICENSE](LICENSE).
+
+<div align="center">
+  <p>Maintained with ☕ by <a href="https://github.com/kotykua">kotykua</a></p>
+</div>
