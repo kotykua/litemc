@@ -26,7 +26,7 @@ LiteMC is a small, dependency-light Java library for Minecraft: Java Edition lau
 - 🧩 **Modrinth content** — Install mods, resource packs, data packs, shaders and modpacks into the matching folders of a game directory.
 - ☕ **JDK installs** — Download Eclipse Temurin JDKs from the Adoptium API for the current platform (`installJdk()`, `installJdkFor(version)`).
 - 🔐 **Microsoft accounts** — Interactive MSA/Xbox sign-in in the browser (OAuth 2.0 + PKCE), token exchange through Xbox Live/XSTS, saved JSON accounts with token refresh.
-- 🎮 **Client launch** — Launch a client with an offline nickname (1–16 printable ASCII, no spaces) or an online Microsoft account; `LaunchOptions` controls heap, resolution and extra JVM arguments.
+- 🎮 **Client launch** — Launch a client with an offline nickname (1–16 printable ASCII, no spaces) or an online Microsoft account; `LaunchOptions` controls heap, resolution and extra JVM arguments. The chosen Java executable must be at least the major version required by the game version.
 - ⚙️ **Robust downloads** — Parallel downloads, MD5/SHA-1/SHA-256 checksum and size verification, atomic file moves, retries and HTTPS-only redirect chains.
 
 ## Installation
