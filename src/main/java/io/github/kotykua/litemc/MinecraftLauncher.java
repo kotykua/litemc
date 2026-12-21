@@ -29,6 +29,13 @@ public final class MinecraftLauncher {
     private final JdkCatalog jdkCatalog;
     private final JdkInstaller jdkInstaller;
     private volatile CatalogSnapshot snapshot;
+    volatile MicrosoftLogin microsoftLogin = MicrosoftAccount::login;
+
+    @FunctionalInterface
+    interface MicrosoftLogin {
+        MicrosoftAccount login(String clientId, Consumer<MicrosoftLoginProgress> listener)
+                throws IOException, InterruptedException;
+    }
 
     /** Creates a launcher with a cache of verified files that can be shared by several game directories. */
     public MinecraftLauncher(Path cacheDirectory) {
@@ -243,7 +250,7 @@ public final class MinecraftLauncher {
         Objects.requireNonNull(clientId, "clientId");
         Objects.requireNonNull(accountDirectory, "accountDirectory");
         Objects.requireNonNull(listener, "listener");
-        MicrosoftAccount account = MicrosoftAccount.login(clientId, listener);
+        MicrosoftAccount account = microsoftLogin.login(clientId, listener);
         Files.createDirectories(accountDirectory);
         account.save(accountDirectory.resolve(account.uuid() + ".json"));
         return account;

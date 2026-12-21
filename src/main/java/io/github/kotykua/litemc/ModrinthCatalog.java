@@ -72,9 +72,6 @@ final class ModrinthCatalog {
                 + URLEncoder.encode(filter, StandardCharsets.UTF_8));
         String json = store.readText(url);
         VersionJson[] entries = Metadata.parse(json, VersionJson[].class, url.toString());
-        if (entries == null) {
-            throw new IOException("Modrinth returned no versions for " + projectSlug);
-        }
         var versions = new ArrayList<ModrinthVersion>(entries.length);
         for (VersionJson entry : entries) {
             if (entry == null || entry.id() == null || entry.version_number() == null

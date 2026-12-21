@@ -7,6 +7,7 @@ import java.nio.file.Path;
 import java.nio.file.SimpleFileVisitor;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.attribute.BasicFileAttributes;
+import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.TimeUnit;
 import java.util.zip.ZipEntry;
@@ -18,10 +19,23 @@ final class JdkInstaller {
 
     private final Path cacheDirectory;
     private final ArtifactStore store;
+    private final ProcessRunner processRunner;
 
+    /** Creates an installer that runs {@code tar} as an external process. */
     JdkInstaller(Path cacheDirectory, ArtifactStore store) {
+        this(cacheDirectory, store, command -> new ProcessBuilder(command).start());
+    }
+
+    /** Creates an installer; {@code processRunner} lets tests control external process execution. */
+    JdkInstaller(Path cacheDirectory, ArtifactStore store, ProcessRunner processRunner) {
         this.cacheDirectory = Objects.requireNonNull(cacheDirectory, "cacheDirectory").toAbsolutePath().normalize();
         this.store = Objects.requireNonNull(store, "store");
+        this.processRunner = Objects.requireNonNull(processRunner, "processRunner");
+    }
+
+    @FunctionalInterface
+    interface ProcessRunner {
+        Process start(List<String> command) throws IOException;
     }
 
     /** Downloads and installs the given Temurin asset. Returns the JDK home directory. */
@@ -71,7 +85,7 @@ final class JdkInstaller {
         return jdkHome;
     }
 
-    private static void extract(Path archive, Path target) throws IOException, InterruptedException {
+    private void extract(Path archive, Path target) throws IOException, InterruptedException {
         String name = archive.getFileName().toString();
         if (name.endsWith(".zip")) {
             extractZip(archive, target);
@@ -83,8 +97,8 @@ final class JdkInstaller {
         Files.createDirectories(target);
         Process process;
         try {
-            process = new ProcessBuilder("tar", "-xzf", archive.toString(), "-C", target.toString(),
-                    "--strip-components=1").start();
+            process = processRunner.start(List.of("tar", "-xzf", archive.toString(), "-C", target.toString(),
+                    "--strip-components=1"));
         } catch (IOException ioFailure) {
             throw new IOException("The 'tar' utility is required to extract .tar.gz JDK archives but was not found",
                     ioFailure);
@@ -95,9 +109,9 @@ final class JdkInstaller {
         }
     }
 
-    private static boolean tarAvailable() {
+    private boolean tarAvailable() {
         try {
-            Process probe = new ProcessBuilder("tar", "--version").start();
+            Process probe = processRunner.start(List.of("tar", "--version"));
             return probe.waitFor(5, TimeUnit.SECONDS) && probe.exitValue() == 0;
         } catch (Exception ignored) {
             return false;

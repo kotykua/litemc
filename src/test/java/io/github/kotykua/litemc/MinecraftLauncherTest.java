@@ -11,11 +11,13 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.net.URI;
+import java.net.http.HttpClient;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.HexFormat;
@@ -813,6 +815,81 @@ class MinecraftLauncherTest {
         assertEquals(1, last.total());
         assertEquals(installed.get(0), last.file());
         assertTrue(last.downloaded());
+    }
+
+    @Test
+    void installModrinthDownloadsFilesThroughFourArgumentOverload() throws Exception {
+        startServer();
+        byte[] mod = "sodium-bytes".getBytes(StandardCharsets.UTF_8);
+        var modFile = file("/files/sodium.jar", mod);
+        var version = Map.of("id", "Q5eO2uNw", "version_number", "mc1.20.1-0.5.13", "version_type", "release",
+                "game_versions", List.of("1.20.1"), "loaders", List.of("fabric"),
+                "files", List.of(Map.of("filename", "sodium.jar", "url", modFile.get("url"),
+                        "hashes", Map.of("sha1", modFile.get("sha1")),
+                        "size", mod.length, "primary", true)));
+        routes.put("/modrinth/project/sodium/version", json(List.of(version)));
+
+        var launcher = modrinthLauncher(temp.resolve("cache"));
+        List<Path> installed = launcher.installModrinth("mod", "sodium", "1.20.1", temp.resolve("game"));
+        assertEquals(List.of(temp.resolve("game/mods/sodium.jar")), installed);
+        assertArrayEquals(mod, Files.readAllBytes(installed.get(0)));
+    }
+
+    @Test
+    void installModrinthRejectsWhenNoVersionSupportsMinecraft() throws Exception {
+        startServer();
+        routes.put("/modrinth/project/sodium/version", json(List.of()));
+        var launcher = modrinthLauncher(temp.resolve("cache"));
+        IOException thrown = assertThrows(IOException.class, () ->
+                launcher.installModrinth("mod", "sodium", "1.20.2", temp.resolve("game")));
+        assertTrue(thrown.getMessage().contains("No Modrinth version of sodium supports Minecraft 1.20.2"));
+        assertThrows(NullPointerException.class,
+                () -> launcher.installModrinth("mod", "sodium", "1.20.1", temp.resolve("game"), null));
+    }
+
+    @Test
+    void installModrinthRejectsVersionWithoutFiles() throws Exception {
+        startServer();
+        var version = Map.of("id", "Q5eO2uNw", "version_number", "mc1.20.1-0.5.13", "version_type", "release",
+                "game_versions", List.of("1.20.1"), "loaders", List.of("fabric"), "files", List.of());
+        routes.put("/modrinth/project/sodium/version", json(List.of(version)));
+        var launcher = modrinthLauncher(temp.resolve("cache"));
+        IOException thrown = assertThrows(IOException.class, () ->
+                launcher.installModrinth("mod", "sodium", "1.20.1", temp.resolve("game")));
+        assertTrue(thrown.getMessage().contains("has no files"));
+    }
+
+    @Test
+    void loginMicrosoftSavesAccountThroughStubbedLogin() throws Exception {
+        startServer();
+        Path cache = temp.resolve("cache");
+        var launcher = new MinecraftLauncher(cache, base.resolve("manifest"), base.resolve("objects/"),
+                new Platform("linux", "6.12", "amd64"), endpoints(), base.resolve("optifine/"),
+                base.resolve("adoptium/"), base.resolve("modrinth/"));
+        MicrosoftAccount account = new MicrosoftAccount(HttpClient.newHttpClient(), "client-id", "Player",
+                "11111111-2222-3333-4444-555555555555", "access-token", "refresh-token", "xuid");
+        Path customDirectory = temp.resolve("accounts");
+        List<MicrosoftLoginProgress> progress = Collections.synchronizedList(new ArrayList<>());
+        launcher.microsoftLogin = (clientId, listener) -> {
+            assertEquals("client-id", clientId);
+            listener.accept(new MicrosoftLoginProgress(MicrosoftLoginProgress.Stage.BROWSER_URL,
+                    URI.create("https://example.com/authorize")));
+            return account;
+        };
+
+        MicrosoftAccount loggedIn = launcher.loginMicrosoft("client-id", customDirectory, progress::add);
+        assertSame(account, loggedIn);
+        MicrosoftAccount loaded = MicrosoftAccount.load(customDirectory
+                .resolve("11111111-2222-3333-4444-555555555555.json"));
+        assertEquals(account.username(), loaded.username());
+        assertEquals(account.uuid(), loaded.uuid());
+        assertEquals(account.accessToken(), loaded.accessToken());
+        assertEquals(account.refreshToken(), loaded.refreshToken());
+        assertEquals(account.xuid(), loaded.xuid());
+
+        launcher.loginMicrosoft("client-id", progress::add);
+        assertTrue(Files.isRegularFile(
+                cache.resolve("accounts/microsoft/11111111-2222-3333-4444-555555555555.json")));
     }
 
     private MinecraftLauncher modrinthLauncher(Path cache) {
