@@ -77,7 +77,17 @@ public final class Installation {
         }
         requireJava(options.javaExecutable());
 
-        Files.createDirectories(layout.nativesRoot());
+        Path nativesRoot = layout.nativesRoot();
+        Files.createDirectories(nativesRoot);
+        try (var children = Files.list(nativesRoot)) {
+            for (Path child : children.toList()) {
+                String name = child.getFileName().toString();
+                if (Files.isDirectory(child) && (name.startsWith("run-") || name.startsWith("natives-"))) {
+                    // Тимчасові директорії від попередніх сесій, які не завершилися нормально (SIGKILL, збиття живлення).
+                    cleanDirectory(child);
+                }
+            }
+        }
         Path natives = Files.createTempDirectory(layout.nativesRoot(), "run-");
         boolean started = false;
         try {
