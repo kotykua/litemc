@@ -19,6 +19,10 @@
 
 </div>
 
+<div align="center">
+  <img src="https://repobeats.axiom.co/api/embed/95bc0df32911aa92932809ef5d6d09cc0f36850f.svg" alt="Repobeats analytics image">
+</div>
+
 LiteMC is a small Java library with minimal dependencies for Minecraft: Java Edition launchers. It installs vanilla and modded clients into isolated game directories and launches them with an offline nickname or a Microsoft (Xbox/MSA) account — no bundled launcher executable, just a library for your launcher.
 
 ## Features
