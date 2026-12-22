@@ -29,25 +29,26 @@ record MavenArtifact(String group, String artifact, String version, String class
             throw new IOException("Invalid Maven coordinate: " + coordinate);
         }
         for (String part : parts) {
-            if (!validPart(part)) {
+            if (invalidPart(part)) {
                 throw new IOException("Invalid Maven coordinate: " + coordinate);
             }
         }
         String extension = extensionParts.length == 2 ? extensionParts[1] : "jar";
-        if (!validPart(extension)) {
+        if (invalidPart(extension)) {
             throw new IOException("Invalid Maven extension: " + extension);
         }
         return new MavenArtifact(parts[0], parts[1], parts[2], parts.length == 4 ? parts[3] : "", extension);
     }
 
     /**
-     * Checks that a coordinate part contains only safe characters.
+     * Checks that a coordinate part is invalid: it contains unsafe
+     * characters or is a dot segment.
      *
      * @param part the coordinate part
-     * @return whether the part is valid
+     * @return whether the part is invalid
      */
-    private static boolean validPart(String part) {
-        return PART.matcher(part).matches() && !part.equals(".") && !part.equals("..");
+    private static boolean invalidPart(String part) {
+        return !PART.matcher(part).matches() || part.equals(".") || part.equals("..");
     }
 
     /**

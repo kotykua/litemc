@@ -173,7 +173,7 @@ public final class MicrosoftAccount {
         server.start();
         try {
             String redirectUri = "http://127.0.0.1:" + server.getAddress().getPort() + "/";
-            URI authorize = uri(MSA_AUTHORIZE, Map.of(
+            URI authorize = uri(Map.of(
                     "client_id", clientId,
                     "response_type", "code",
                     "redirect_uri", redirectUri,
@@ -499,8 +499,8 @@ public final class MicrosoftAccount {
      * @param parameters the query parameters
      * @return the encoded URI
      */
-    private static URI uri(String base, Map<String, String> parameters) {
-        StringBuilder encoded = new StringBuilder(base).append('?');
+    private static URI uri(Map<String, String> parameters) {
+        StringBuilder encoded = new StringBuilder(MSA_AUTHORIZE).append('?');
         boolean first = true;
         for (Map.Entry<String, String> entry : parameters.entrySet()) {
             if (first) {

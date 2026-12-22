@@ -96,8 +96,7 @@ final class JdkInstaller {
      */
     Path install(JdkCatalog.JdkAsset asset) throws IOException, InterruptedException {
         Objects.requireNonNull(asset, "asset");
-        Path versionDir = ArtifactStore.resolve(cacheDirectory.resolve(JDK_ROOT), "temurin-" + asset.version());
-        Path jdkHome = versionDir;
+        Path jdkHome = ArtifactStore.resolve(cacheDirectory.resolve(JDK_ROOT), "temurin-" + asset.version());
         Path marker = jdkHome.resolve(".installed");
         if (Files.isRegularFile(marker)) {
             return jdkHome;
@@ -113,7 +112,7 @@ final class JdkInstaller {
             extract(archive, jdkHome);
         } catch (Exception extractionFailure) {
             try {
-                Files.walkFileTree(jdkHome, new SimpleFileVisitor<Path>() {
+                Files.walkFileTree(jdkHome, new SimpleFileVisitor<>() {
                     @Override
                     public FileVisitResult visitFile(Path file, BasicFileAttributes attrs) throws IOException {
                         Files.delete(file);

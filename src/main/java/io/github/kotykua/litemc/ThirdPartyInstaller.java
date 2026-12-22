@@ -93,7 +93,8 @@ final class ThirdPartyInstaller {
      * @return the entry contents as UTF-8 text
      * @throws IOException if the entry is missing or cannot be read
      */
-    private static String readEntry(ZipFile zip, String name) throws IOException {
+    private static String readEntry(ZipFile zip) throws IOException {
+        String name = "install_profile.json";
         ZipEntry entry = required(zip.getEntry(name), name);
         try (var input = zip.getInputStream(entry)) {
             return new String(input.readAllBytes(), StandardCharsets.UTF_8);
@@ -194,7 +195,7 @@ final class ThirdPartyInstaller {
                     StandardOpenOption.CREATE, StandardOpenOption.WRITE);
                  var ignored = lockFile.lock();
                  var archive = new ZipFile(jar.toFile())) {
-                var install = Metadata.parse(readEntry(archive, "install_profile.json"), JsonObject.class, "install profile");
+                var install = Metadata.parse(readEntry(archive), JsonObject.class, "install profile");
                 if (install.has("install") && install.has("versionInfo")) {
                     return oldForge(root, archive, install.getAsJsonObject("install"),
                             install.getAsJsonObject("versionInfo"), vanilla);
