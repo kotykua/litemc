@@ -24,7 +24,7 @@ jobs:
         uses: gradle/actions/setup-gradle@v6
 
       - name: Publish and release to Maven Central
-        # ${GITHUB_REF_NAME#v} автоматично видаляє літеру 'v' з початку тегу (напр. v1.0.0 -> 1.0.0)
+        
         run: ./gradlew publishToMavenCentral -PreleaseVersion="${GITHUB_REF_NAME#v}" --no-configuration-cache
         env:
           ORG_GRADLE_PROJECT_mavenCentralUsername: ${{ secrets.MAVEN_CENTRAL_USERNAME }}
@@ -32,7 +32,7 @@ jobs:
           ORG_GRADLE_PROJECT_signingInMemoryKey: ${{ secrets.GPG_PRIVATE_KEY }}
           ORG_GRADLE_PROJECT_signingInMemoryKeyPassword: ${{ secrets.GPG_PASSPHRASE }}
 
-      # Додано: додає посилання на Maven Central у опис релізу
+      
       - name: Add Maven Central link to the release
         env:
           GH_TOKEN: ${{ github.token }}
