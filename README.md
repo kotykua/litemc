@@ -8,6 +8,7 @@
   <a href="https://github.com/kotykua/litemc"><img src="https://img.shields.io/badge/Java-17%2B-007396?logo=java&logoColor=white&style=for-the-badge" alt="Java 17+"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache_2.0-4caf50?style=for-the-badge" alt="Apache 2.0 License"></a>
   <a href="https://github.com/kotykua/litemc"><img src="https://img.shields.io/badge/GitHub-kotykua%2Flitemc-24292f?logo=github&logoColor=white&style=for-the-badge" alt="GitHub Repository"></a>
+  <a href="https://www.linux.org/"><img src="https://img.shields.io/badge/Best_Works%C2%A9_On-Linux-blue?style=for-the-badge" alt="Best Works© On Linux"></a>
 </p>
 
 <p align="center">
