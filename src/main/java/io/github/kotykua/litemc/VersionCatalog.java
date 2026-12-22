@@ -3,6 +3,14 @@ package io.github.kotykua.litemc;
 import java.util.List;
 import java.util.Objects;
 
+/**
+ * Catalog of Minecraft versions: the latest release and snapshot IDs and
+ * the list of all known version IDs.
+ *
+ * @param latestRelease ID of the latest release version
+ * @param latestSnapshot ID of the latest snapshot version
+ * @param versions all known version entries
+ */
 public record VersionCatalog(String latestRelease, String latestSnapshot, List<Version> versions) {
 
     public VersionCatalog {
@@ -11,6 +19,13 @@ public record VersionCatalog(String latestRelease, String latestSnapshot, List<V
         versions = List.copyOf(versions);
     }
 
+    /**
+     * Finds the version with the given ID.
+     *
+     * @param id version identifier
+     * @return the version entry
+     * @throws IllegalArgumentException if no version with the given ID exists
+     */
     public Version require(String id) {
         return versions.stream()
                 .filter(version -> version.id().equals(id))
@@ -18,6 +33,12 @@ public record VersionCatalog(String latestRelease, String latestSnapshot, List<V
                 .orElseThrow(() -> new IllegalArgumentException("Unknown Minecraft version: " + id));
     }
 
+    /**
+     * A Minecraft version.
+     *
+     * @param id version identifier
+     * @param type version type (e.g. {@code release}, {@code snapshot})
+     */
     public record Version(String id, String type) {
         public Version {
             Objects.requireNonNull(id, "id");

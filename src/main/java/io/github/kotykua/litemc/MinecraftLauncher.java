@@ -12,8 +12,15 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.function.Consumer;
 
+/**
+ * Entry point of the LiteMC library: provides Minecraft version catalogs,
+ * version info, installation of versions, loaders, OptiFine, Modrinth mods,
+ * JDKs, and Microsoft account login.
+ */
 public final class MinecraftLauncher {
+    /** The Mojang version manifest URL. */
     private static final URI MANIFEST = URI.create("https://piston-meta.mojang.com/mc/game/version_manifest_v2.json");
+    /** The Mojang version content base URL. */
     private static final URI OBJECTS = URI.create("https://resources.download.minecraft.net/");
 
     private final Path cacheDirectory;
@@ -30,12 +37,30 @@ public final class MinecraftLauncher {
     volatile MicrosoftLogin microsoftLogin = MicrosoftAccount::login;
     private volatile CatalogSnapshot snapshot;
 
+    /**
+     * Creates a launcher that uses the public Mojang manifest and asset
+     * base URL, the current platform, and the default loader endpoints.
+     *
+     * @param cacheDirectory the cache directory
+     */
     public MinecraftLauncher(Path cacheDirectory) {
         this(cacheDirectory, MANIFEST, OBJECTS, Platform.current(),
                 LoaderCatalog.defaultEndpoints(), OptiFineCatalog.BMCLAPI,
                 URI.create(JdkCatalog.ADOPTIUM_LATEST), ModrinthCatalog.API);
     }
 
+    /**
+     * Creates a launcher with explicit endpoints and component endpoints.
+     *
+     * @param cacheDirectory the cache directory
+     * @param manifestUri the version manifest URL
+     * @param assetsUri the version content base URL
+     * @param platform the target platform
+     * @param loaderEndpoints the loader endpoints
+     * @param optiFineApi the OptiFine API endpoint
+     * @param adoptiumApi the Adoptium API endpoint
+     * @param modrinthApi the Modrinth API endpoint
+     */
     MinecraftLauncher(Path cacheDirectory, URI manifestUri, URI assetsUri, Platform platform,
                       Map<Loader, URI> loaderEndpoints, URI optiFineApi, URI adoptiumApi, URI modrinthApi) {
         this.cacheDirectory = Objects.requireNonNull(cacheDirectory, "cacheDirectory").toAbsolutePath().normalize();
@@ -54,21 +79,53 @@ public final class MinecraftLauncher {
         this.jdkInstaller = new JdkInstaller(this.cacheDirectory, store);
     }
 
+    /**
+     * Creates a launcher with the public manifest and default component endpoints.
+     *
+     * @param cacheDirectory the cache directory
+     * @param manifestUri the version manifest URL
+     * @param assetsUri the version content base URL
+     * @param platform the target platform
+     */
     MinecraftLauncher(Path cacheDirectory, URI manifestUri, URI assetsUri, Platform platform) {
         this(cacheDirectory, manifestUri, assetsUri, platform, LoaderCatalog.defaultEndpoints(),
                 OptiFineCatalog.BMCLAPI, URI.create(JdkCatalog.ADOPTIUM_LATEST), ModrinthCatalog.API);
     }
 
+    /**
+     * Creates a launcher with explicit loader and OptiFine endpoints.
+     *
+     * @param cacheDirectory the cache directory
+     * @param manifestUri the version manifest URL
+     * @param assetsUri the version content base URL
+     * @param platform the target platform
+     * @param loaderEndpoints the loader endpoints
+     * @param optiFineApi the OptiFine API endpoint
+     */
     MinecraftLauncher(Path cacheDirectory, URI manifestUri, URI assetsUri, Platform platform,
                       Map<Loader, URI> loaderEndpoints, URI optiFineApi) {
         this(cacheDirectory, manifestUri, assetsUri, platform, loaderEndpoints, optiFineApi,
                 URI.create(JdkCatalog.ADOPTIUM_LATEST), ModrinthCatalog.API);
     }
 
+    /**
+     * Normalizes a directory path.
+     *
+     * @param directory the directory
+     * @return the normalized absolute path
+     * @throws NullPointerException if the directory is null
+     */
     private static Path gamePath(Path directory) {
         return Objects.requireNonNull(directory, "gameDirectory").toAbsolutePath().normalize();
     }
 
+    /**
+     * Parses the version manifest JSON into a catalog snapshot.
+     *
+     * @param json the manifest JSON
+     * @return the catalog snapshot
+     * @throws IOException if the manifest is invalid
+     */
     private static CatalogSnapshot parseCatalog(String json) throws IOException {
         Metadata.Manifest manifest = Metadata.parse(json, Metadata.Manifest.class, "version catalog");
         Metadata.Latest latest = Metadata.required(manifest.latest(), "latest versions");
@@ -92,48 +149,144 @@ public final class MinecraftLauncher {
         return new CatalogSnapshot(catalog, Map.copyOf(entries));
     }
 
+    /**
+     * Returns the version catalog (latest release and snapshot, all versions).
+     * The catalog is refreshed from the manifest if no cached snapshot exists.
+     *
+     * @return the version catalog
+     * @throws IOException if the manifest cannot be read or parsed
+     * @throws InterruptedException if the thread is interrupted
+     */
     public VersionCatalog versions() throws IOException, InterruptedException {
         return refreshCatalog().catalog();
     }
 
+    /**
+     * Loads the metadata of a single Minecraft version by its ID.
+     *
+     * @param versionId the version ID
+     * @return the version info
+     * @throws IOException if the version metadata cannot be read or parsed
+     * @throws InterruptedException if the thread is interrupted
+     */
     public VersionInfo versionInfo(String versionId) throws IOException, InterruptedException {
         return installer.info(loadVersion(versionId));
     }
 
+    /**
+     * Installs the latest Temurin JDK for Java 17 (the default for current
+     * versions).
+     *
+     * @return the JDK home directory
+     * @throws IOException if no matching JDK is found
+     * @throws InterruptedException if the thread is interrupted
+     */
     public Path installJdk() throws IOException, InterruptedException {
         return installJdk(17);
     }
 
+    /**
+     * Installs the latest Temurin JDK for the given Java major version.
+     *
+     * @param majorVersion the Java major version (e.g. 17)
+     * @return the JDK home directory
+     * @throws IOException if no matching JDK is found
+     * @throws InterruptedException if the thread is interrupted
+     */
     public Path installJdk(int majorVersion) throws IOException, InterruptedException {
         JdkCatalog.JdkAsset asset = jdkCatalog.latest(majorVersion, platform);
         return jdkInstaller.install(asset);
     }
 
+    /**
+     * Installs the latest Temurin JDK required by the given version.
+     *
+     * @param versionId the version ID
+     * @return the JDK home directory
+     * @throws IOException if the version or the matching JDK cannot be resolved
+     * @throws InterruptedException if the thread is interrupted
+     */
     public Path installJdkFor(String versionId) throws IOException, InterruptedException {
         Objects.requireNonNull(versionId, "versionId");
         return installJdk(versionInfo(versionId).javaMajorVersion());
     }
 
+    /**
+     * Installs a vanilla version into the given game directory.
+     *
+     * @param versionId the version ID
+     * @param gameDirectory the game directory to install into
+     * @return the resulting installation
+     * @throws IOException if an installation step fails
+     * @throws InterruptedException if the thread is interrupted
+     */
     public Installation install(String versionId, Path gameDirectory) throws IOException, InterruptedException {
         return install(versionId, gameDirectory, progress -> {
         });
     }
 
+    /**
+     * Installs a vanilla version into the given game directory, reporting
+     * progress through the listener.
+     *
+     * @param versionId the version ID
+     * @param gameDirectory the game directory to install into
+     * @param listener receives progress for each processed file
+     * @return the resulting installation
+     * @throws IOException if an installation step fails
+     * @throws InterruptedException if the thread is interrupted
+     */
     public Installation install(String versionId, Path gameDirectory, Consumer<InstallProgress> listener)
             throws IOException, InterruptedException {
         return installer.install(loadVersion(versionId), gamePath(gameDirectory), Objects.requireNonNull(listener, "listener"));
     }
 
+    /**
+     * Lists known loader versions for a Minecraft version.
+     *
+     * @param loader the loader
+     * @param minecraftVersion the Minecraft version
+     * @return the loader versions
+     * @throws IOException if the loader versions cannot be fetched
+     * @throws InterruptedException if the thread is interrupted
+     */
     public List<String> loaderVersions(Loader loader, String minecraftVersion) throws IOException, InterruptedException {
         return loaders.versions(Objects.requireNonNull(loader, "loader"), minecraftVersion);
     }
 
+    /**
+     * Installs a loader version (Forge, NeoForge, Fabric, Quilt, or LiteLoader)
+     * into the given game directory. Forge and NeoForge are run in their own
+     * directories under {@code loaders/}; other loaders install a profile that
+     * inherits from the vanilla version.
+     *
+     * @param loader the loader
+     * @param minecraftVersion the Minecraft version
+     * @param loaderVersion the loader version
+     * @param gameDirectory the game directory to install into
+     * @return the resulting installation
+     * @throws IOException if an installation step fails
+     * @throws InterruptedException if the thread is interrupted
+     */
     public Installation install(Loader loader, String minecraftVersion, String loaderVersion, Path gameDirectory)
             throws IOException, InterruptedException {
         return install(loader, minecraftVersion, loaderVersion, gameDirectory, progress -> {
         });
     }
 
+    /**
+     * Installs a loader version into the given game directory, reporting
+     * progress through the listener.
+     *
+     * @param loader the loader
+     * @param minecraftVersion the Minecraft version
+     * @param loaderVersion the loader version
+     * @param gameDirectory the game directory to install into
+     * @param listener receives progress for each processed file
+     * @return the resulting installation
+     * @throws IOException if an installation step fails
+     * @throws InterruptedException if the thread is interrupted
+     */
     public Installation install(Loader loader, String minecraftVersion, String loaderVersion, Path gameDirectory,
                                 Consumer<InstallProgress> listener) throws IOException, InterruptedException {
         Objects.requireNonNull(loader, "loader");
@@ -154,20 +307,55 @@ public final class MinecraftLauncher {
         return installer.install(LoaderProfiles.merge(vanilla, profile, platform), vanilla, libraries, directory, listener);
     }
 
+    /**
+     * Lists OptiFine builds.
+     *
+     * @return all versions
+     * @throws IOException if the OptiFine catalog cannot be fetched
+     * @throws InterruptedException if the thread is interrupted
+     */
     public List<OptiFineVersion> optiFineVersions() throws IOException, InterruptedException {
         return optiFine.versions();
     }
 
+    /**
+     * Lists OptiFine builds for a Minecraft version.
+     *
+     * @param minecraftVersion the Minecraft version
+     * @return the builds for the version
+     * @throws IOException if the OptiFine catalog cannot be fetched
+     * @throws InterruptedException if the thread is interrupted
+     */
     public List<OptiFineVersion> optiFineVersions(String minecraftVersion) throws IOException, InterruptedException {
         return optiFine.versions(minecraftVersion);
     }
 
+    /**
+     * Installs an OptiFine version into the given game directory.
+     *
+     * @param version the OptiFine version
+     * @param gameDirectory the game directory to install into
+     * @return the resulting installation
+     * @throws IOException if an installation step fails
+     * @throws InterruptedException if the thread is interrupted
+     */
     public Installation installOptiFine(OptiFineVersion version, Path gameDirectory)
             throws IOException, InterruptedException {
         return installOptiFine(version, gameDirectory, progress -> {
         });
     }
 
+    /**
+     * Installs an OptiFine version into the given game directory,
+     * reporting progress through the listener.
+     *
+     * @param version the OptiFine version
+     * @param gameDirectory the game directory to install into
+     * @param listener receives progress for each processed file
+     * @return the resulting installation
+     * @throws IOException if an installation step fails
+     * @throws InterruptedException if the thread is interrupted
+     */
     public Installation installOptiFine(OptiFineVersion version, Path gameDirectory, Consumer<InstallProgress> listener)
             throws IOException, InterruptedException {
         Objects.requireNonNull(version, "version");
@@ -178,10 +366,27 @@ public final class MinecraftLauncher {
         return installOptiFine(vanilla, jar, directory, listener);
     }
 
+    /**
+     * Lists Modrinth projects of the given category.
+     *
+     * @param category the category
+     * @return the projects
+     * @throws IOException if the Modrinth search fails
+     * @throws InterruptedException if the thread is interrupted
+     */
     public List<ModrinthProject> modrinthProjects(String category) throws IOException, InterruptedException {
         return modrinth.projects(ModrinthCatalog.requireCategory(category));
     }
 
+    /**
+     * Lists versions of a Modrinth project that support a Minecraft version.
+     *
+     * @param projectSlug the project slug
+     * @param minecraftVersion the Minecraft version
+     * @return the matching versions
+     * @throws IOException if the Modrinth versions request fails
+     * @throws InterruptedException if the thread is interrupted
+     */
     public List<ModrinthVersion> modrinthVersions(String projectSlug, String minecraftVersion)
             throws IOException, InterruptedException {
         Objects.requireNonNull(projectSlug, "projectSlug");
@@ -189,6 +394,18 @@ public final class MinecraftLauncher {
         return modrinth.versions(projectSlug, minecraftVersion);
     }
 
+    /**
+     * Installs the release version of a Modrinth project for a Minecraft
+     * version into the game directory.
+     *
+     * @param category the Modrinth category
+     * @param projectSlug the project slug
+     * @param minecraftVersion the Minecraft version
+     * @param gameDirectory the game directory to install into
+     * @return the installed file paths
+     * @throws IOException if the project has no version for the game version
+     * @throws InterruptedException if the thread is interrupted
+     */
     public List<Path> installModrinth(String category, String projectSlug, String minecraftVersion,
                                       Path gameDirectory)
             throws IOException, InterruptedException {
@@ -196,6 +413,19 @@ public final class MinecraftLauncher {
         });
     }
 
+    /**
+     * Installs the release version of a Modrinth project into the game
+     * directory, reporting progress through the listener.
+     *
+     * @param category the Modrinth category
+     * @param projectSlug the project slug
+     * @param minecraftVersion the Minecraft version
+     * @param gameDirectory the game directory to install into
+     * @param listener receives progress for each downloaded file
+     * @return the installed file paths
+     * @throws IOException if the project has no version for the game version
+     * @throws InterruptedException if the thread is interrupted
+     */
     public List<Path> installModrinth(String category, String projectSlug, String minecraftVersion,
                                       Path gameDirectory, Consumer<InstallProgress> listener)
             throws IOException, InterruptedException {
@@ -217,6 +447,15 @@ public final class MinecraftLauncher {
         return modrinth.install(validCategory, version, directory, listener);
     }
 
+    /**
+     * Logs in with Microsoft and saves the account under accounts/microsoft.
+     *
+     * @param clientId the OAuth2 client ID of the application
+     * @param listener receives progress updates during login
+     * @return the logged-in account
+     * @throws IOException if the login or save fails
+     * @throws InterruptedException if the thread is interrupted
+     */
     public MicrosoftAccount loginMicrosoft(String clientId, Consumer<MicrosoftLoginProgress> listener)
             throws IOException, InterruptedException {
         Objects.requireNonNull(clientId, "clientId");
@@ -225,6 +464,17 @@ public final class MinecraftLauncher {
         return loginMicrosoft(clientId, directory, listener);
     }
 
+    /**
+     * Logs in with Microsoft and saves the account under the given
+     * directory.
+     *
+     * @param clientId the OAuth2 client ID of the application
+     * @param accountDirectory the directory to save the account under
+     * @param listener receives progress updates during login
+     * @return the logged-in account
+     * @throws IOException if the login or save fails
+     * @throws InterruptedException if the thread is interrupted
+     */
     public MicrosoftAccount loginMicrosoft(String clientId, Path accountDirectory,
                                            Consumer<MicrosoftLoginProgress> listener)
             throws IOException, InterruptedException {
@@ -237,12 +487,34 @@ public final class MinecraftLauncher {
         return account;
     }
 
+    /**
+     * Installs an OptiFine version given by an installer jar.
+     *
+     * @param minecraftVersion the Minecraft version
+     * @param installerJar the OptiFine installer jar path
+     * @param gameDirectory the game directory to install into
+     * @return the resulting installation
+     * @throws IOException if an installation step fails
+     * @throws InterruptedException if the thread is interrupted
+     */
     public Installation installOptiFine(String minecraftVersion, Path installerJar, Path gameDirectory)
             throws IOException, InterruptedException {
         return installOptiFine(minecraftVersion, installerJar, gameDirectory, progress -> {
         });
     }
 
+    /**
+     * Installs an OptiFine version given by an installer jar, reporting
+     * progress through the listener.
+     *
+     * @param minecraftVersion the Minecraft version
+     * @param installerJar the OptiFine installer jar path
+     * @param gameDirectory the game directory to install into
+     * @param listener receives progress for each processed file
+     * @return the resulting installation
+     * @throws IOException if an installation step fails
+     * @throws InterruptedException if the thread is interrupted
+     */
     public Installation installOptiFine(String minecraftVersion, Path installerJar, Path gameDirectory,
                                         Consumer<InstallProgress> listener) throws IOException, InterruptedException {
         Objects.requireNonNull(listener, "listener");
@@ -253,6 +525,19 @@ public final class MinecraftLauncher {
         return installOptiFine(vanilla, jar, directory, listener);
     }
 
+    /**
+     * Installs an OptiFine version from an installer jar, using the given
+     * vanilla metadata. The installer runs in its own directory under
+     * {@code loaders/optifine}.
+     *
+     * @param vanilla the vanilla metadata of the Minecraft version
+     * @param jar the OptiFine installer jar
+     * @param directory the game directory to install into
+     * @param listener receives progress for each processed file
+     * @return the resulting installation
+     * @throws IOException if an installation step fails
+     * @throws InterruptedException if the thread is interrupted
+     */
     private Installation installOptiFine(Metadata.Client vanilla, Path jar, Path directory,
                                          Consumer<InstallProgress> listener) throws IOException, InterruptedException {
         Path root = cacheDirectory.resolve("loaders/optifine").resolve(vanilla.id())
@@ -261,6 +546,20 @@ public final class MinecraftLauncher {
                 repair -> thirdParty.optiFine(root, jar, vanilla, repair));
     }
 
+    /**
+     * Installs a generated (Forge/NeoForge/OptiFine) version whose profile
+     * comes from running a third-party installer. If the first profile is
+     * missing, the installer is re-run in repair mode.
+     *
+     * @param vanilla the vanilla metadata of the Minecraft version
+     * @param root the installer root
+     * @param gameDirectory the game directory to install into
+     * @param listener receives progress for each processed file
+     * @param builder produces the installer profile (optionally in repair mode)
+     * @return the resulting installation
+     * @throws IOException if an installation step fails
+     * @throws InterruptedException if the thread is interrupted
+     */
     private Installation installGenerated(Metadata.Client vanilla, Path root, Path gameDirectory,
                                           Consumer<InstallProgress> listener, ProfileBuilder builder)
             throws IOException, InterruptedException {
@@ -276,6 +575,15 @@ public final class MinecraftLauncher {
         }
     }
 
+    /**
+     * Loads the metadata of a version by ID, downloading and caching its
+     * version JSON. The version must be standalone (no inheritsFrom).
+     *
+     * @param id the version ID
+     * @return the version metadata
+     * @throws IOException if the version is unknown or the metadata is invalid
+     * @throws InterruptedException if the thread is interrupted
+     */
     private Metadata.Client loadVersion(String id) throws IOException, InterruptedException {
         Objects.requireNonNull(id, "versionId");
         CatalogSnapshot current = snapshot;
@@ -298,6 +606,15 @@ public final class MinecraftLauncher {
         return client;
     }
 
+    /**
+     * Refreshes the version manifest from the manifest URL, falls back to
+     * the cached manifest file, and caches the manifest in the cache
+     * directory.
+     *
+     * @return the current catalog snapshot
+     * @throws IOException if the manifest cannot be read from anywhere
+     * @throws InterruptedException if the thread is interrupted
+     */
     private synchronized CatalogSnapshot refreshCatalog() throws IOException, InterruptedException {
         Path file = cacheDirectory.resolve("version-manifest-v2.json");
         try {
@@ -317,17 +634,49 @@ public final class MinecraftLauncher {
         return snapshot;
     }
 
+    /**
+     * A function that logs in with Microsoft, used to replace the default.
+     */
     @FunctionalInterface
     interface MicrosoftLogin {
+        /**
+         * Logs in with Microsoft.
+         *
+         * @param clientId the OAuth2 client ID
+         * @param listener receives progress updates
+         * @return the logged-in account
+         * @throws IOException if the login fails
+         * @throws InterruptedException if the thread is interrupted
+         */
         MicrosoftAccount login(String clientId, Consumer<MicrosoftLoginProgress> listener)
                 throws IOException, InterruptedException;
     }
 
+    /**
+     * Produces a Metadata.Client for a third-party installer. On the first
+     * call the installer output may be missing; the catch then re-runs the
+     * builder in repair mode.
+     */
     @FunctionalInterface
     private interface ProfileBuilder {
+        /**
+         * Prepares the installer profile for the given mode.
+         *
+         * @param repair true to re-run the installer even if already installed
+         * @return the profile metadata
+         * @throws IOException if the profile cannot be built
+         * @throws InterruptedException if the thread is interrupted
+         */
         Metadata.Client prepare(boolean repair) throws IOException, InterruptedException;
     }
 
+    /**
+     * A cached version catalog snapshot: the version catalog and the
+     * manifest entries keyed by version ID.
+     *
+     * @param catalog the version catalog
+     * @param entries the manifest entries
+     */
     private record CatalogSnapshot(VersionCatalog catalog, Map<String, Metadata.Entry> entries) {
     }
 }
