@@ -10,14 +10,9 @@ import java.util.concurrent.TimeUnit;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-/**
- * Determines the major version of a JDK/JRE executable so the launcher can reject
- * a Java runtime that is too old for the requested Minecraft version.
- */
 final class JavaVersion {
     private static final int VERSION_PROBE_TIMEOUT_SECONDS = 10;
 
-    /** Returns the major Java version of the given executable, or throws if it cannot be determined. */
     static int majorVersion(Path javaExecutable) throws IOException {
         int releaseFile = tryReleaseFile(javaExecutable);
         if (releaseFile >= 0) {

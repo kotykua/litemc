@@ -28,58 +28,6 @@ final class ArtifactStore {
         this.http = http;
     }
 
-    String readText(URI uri) throws IOException, InterruptedException {
-        var request = HttpRequest.newBuilder(uri).timeout(Duration.ofSeconds(20)).build();
-        var response = http.send(request, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
-        if (response.statusCode() != 200) {
-            throw new HttpFailure(uri, response.statusCode());
-        }
-        requireSecureResponseChain(response);
-        return response.body();
-    }
-
-    /** Returns true when a missing or corrupted artifact was downloaded. */
-    boolean ensure(Download download) throws IOException, InterruptedException {
-        Path target = download.target();
-        if (matches(target, download)) {
-            return false;
-        }
-        fetch(download, (file, response) -> {});
-        return true;
-    }
-
-    void fetch(Download download, DownloadVerification verification) throws IOException, InterruptedException {
-        Path target = download.target();
-        Files.createDirectories(target.getParent());
-        var request = HttpRequest.newBuilder(download.uri()).timeout(Duration.ofMinutes(2)).build();
-        for (int attempt = 1; ; attempt++) {
-            Path temp = Files.createTempFile(target.getParent(), "litemc-", ".part");
-            try {
-                var response = http.send(request, info -> info.statusCode() == 200
-                        ? HttpResponse.BodySubscribers.ofFile(temp)
-                        : HttpResponse.BodySubscribers.replacing(temp));
-                if (response.statusCode() != 200) {
-                    throw new HttpFailure(download.uri(), response.statusCode());
-                }
-                requireSecureResponseChain(response);
-                if (!matches(temp, download)) {
-                    throw new IOException("Checksum or size mismatch for " + download.uri());
-                }
-                verification.verify(temp, response);
-                replace(temp, target);
-                return;
-            } catch (IOException exception) {
-                if (attempt == DOWNLOAD_ATTEMPTS
-                        || (exception instanceof HttpFailure failure && !failure.isRetryable())) {
-                    throw new IOException("Could not download " + target, exception);
-                }
-            } finally {
-                Files.deleteIfExists(temp);
-            }
-            Thread.sleep(250L * attempt);
-        }
-    }
-
     static void mirror(Download download, Path target) throws IOException {
         if (matches(target, download)) {
             return;
@@ -190,6 +138,69 @@ final class ArtifactStore {
         return new Download(target, uri, checksum == null ? null : checksum.toLowerCase(Locale.ROOT), size);
     }
 
+    private static void requireSecureResponseChain(HttpResponse<?> response) throws IOException {
+        for (var stage = response; stage != null; stage = stage.previousResponse().orElse(null)) {
+            URI uri = stage.uri();
+            boolean https = "https".equalsIgnoreCase(uri.getScheme());
+            boolean loopback = "http".equalsIgnoreCase(uri.getScheme()) && "127.0.0.1".equals(uri.getHost());
+            if (!https && !loopback) {
+                throw new IOException("Insecure download redirect rejected: " + uri);
+            }
+        }
+    }
+
+    String readText(URI uri) throws IOException, InterruptedException {
+        var request = HttpRequest.newBuilder(uri).timeout(Duration.ofSeconds(20)).build();
+        var response = http.send(request, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+        if (response.statusCode() != 200) {
+            throw new HttpFailure(uri, response.statusCode());
+        }
+        requireSecureResponseChain(response);
+        return response.body();
+    }
+
+    boolean ensure(Download download) throws IOException, InterruptedException {
+        Path target = download.target();
+        if (matches(target, download)) {
+            return false;
+        }
+        fetch(download, (file, response) -> {
+        });
+        return true;
+    }
+
+    void fetch(Download download, DownloadVerification verification) throws IOException, InterruptedException {
+        Path target = download.target();
+        Files.createDirectories(target.getParent());
+        var request = HttpRequest.newBuilder(download.uri()).timeout(Duration.ofMinutes(2)).build();
+        for (int attempt = 1; ; attempt++) {
+            Path temp = Files.createTempFile(target.getParent(), "litemc-", ".part");
+            try {
+                var response = http.send(request, info -> info.statusCode() == 200
+                        ? HttpResponse.BodySubscribers.ofFile(temp)
+                        : HttpResponse.BodySubscribers.replacing(temp));
+                if (response.statusCode() != 200) {
+                    throw new HttpFailure(download.uri(), response.statusCode());
+                }
+                requireSecureResponseChain(response);
+                if (!matches(temp, download)) {
+                    throw new IOException("Checksum or size mismatch for " + download.uri());
+                }
+                verification.verify(temp, response);
+                replace(temp, target);
+                return;
+            } catch (IOException exception) {
+                if (attempt == DOWNLOAD_ATTEMPTS
+                        || (exception instanceof HttpFailure failure && !failure.isRetryable())) {
+                    throw new IOException("Could not download " + target, exception);
+                }
+            } finally {
+                Files.deleteIfExists(temp);
+            }
+            Thread.sleep(250L * attempt);
+        }
+    }
+
     boolean ensureMaven(Download artifact) throws IOException, InterruptedException {
         if (artifact.checksum() != null) {
             return ensure(artifact);
@@ -215,23 +226,12 @@ final class ArtifactStore {
         }
     }
 
-    private static void requireSecureResponseChain(HttpResponse<?> response) throws IOException {
-        for (var stage = response; stage != null; stage = stage.previousResponse().orElse(null)) {
-            URI uri = stage.uri();
-            boolean https = "https".equalsIgnoreCase(uri.getScheme());
-            boolean loopback = "http".equalsIgnoreCase(uri.getScheme()) && "127.0.0.1".equals(uri.getHost());
-            if (!https && !loopback) {
-                throw new IOException("Insecure download redirect rejected: " + uri);
-            }
-        }
-    }
-
     void ensureLiteLoader(Download artifact) throws IOException, InterruptedException {
         if (matches(artifact.target(), artifact)) {
             return;
         }
         URI uri = artifact.uri();
-        // Old download endpoints send HTTP redirects even though the targets serve HTTPS.
+
         for (int redirect = 0; redirect < 5; redirect++) {
             var request = HttpRequest.newBuilder(uri).timeout(Duration.ofSeconds(20))
                     .method("HEAD", HttpRequest.BodyPublishers.noBody()).build();
@@ -254,11 +254,12 @@ final class ArtifactStore {
         throw new IOException("Too many LiteLoader download redirects: " + artifact.uri());
     }
 
-    record Download(Path target, URI uri, String checksum, Long size) {}
-
     @FunctionalInterface
     interface DownloadVerification {
         void verify(Path file, HttpResponse<Path> response) throws IOException;
+    }
+
+    record Download(Path target, URI uri, String checksum, Long size) {
     }
 
     private static final class HttpFailure extends IOException {

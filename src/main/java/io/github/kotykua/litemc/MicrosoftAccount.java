@@ -35,23 +35,6 @@ import java.util.stream.Collectors;
 
 import static io.github.kotykua.litemc.Metadata.required;
 
-/**
- * A Microsoft (Xbox / MSA) account for Minecraft: Java Edition.
- *
- * <p>Logging in exchanges an OAuth authorization code for tokens and runs the Xbox Live
- * and Minecraft services exchanges. The flow opens (or reports) an authorization URL and
- * waits for the browser to finish the sign-in.
- *
- * <p>Before using it, register an Azure AD application at
- * <a href="https://portal.azure.com/#/create/Microsoft.Identity.Splash">portal.azure.com</a>
- * of type <em>Mobile and desktop applications</em>, with no client secret, and with
- * delegated permissions {@code XboxLive.signin} and {@code offline_access}. The Xbox Live
- * and Minecraft service tokens are then granted by the consent screen during the first
- * login.
- *
- * <p>The interactive login requires a client ID: pass it to
- * {@link #login(String, java.util.function.Consumer)}. Accounts are saved as JSON files; see {@link #save} and {@link #load}.
- */
 public final class MicrosoftAccount {
     private static final Gson JSON = new Gson();
     private static final SecureRandom RANDOM = new SecureRandom();
@@ -66,9 +49,9 @@ public final class MicrosoftAccount {
 
     private static final String SCOPE = "XboxLive.signin offline_access";
     private static final long DEFAULT_LOGIN_TIMEOUT_MILLIS = TimeUnit.MINUTES.toMillis(5);
-    /** Kept volatile and package-private so tests can shorten it instead of waiting minutes. */
+    private static final byte[] AUTHORIZATION_PAGE = "Authorization complete - you may close this page."
+            .getBytes(StandardCharsets.UTF_8);
     static volatile long LOGIN_TIMEOUT_MILLIS = DEFAULT_LOGIN_TIMEOUT_MILLIS;
-
     private final HttpClient http;
     private final String clientId;
     private final String username;
@@ -88,40 +71,11 @@ public final class MicrosoftAccount {
         this.xuid = xuid == null ? "" : xuid;
     }
 
-    /** Returns the Minecraft username of the account. */
-    public String username() {
-        return username;
-    }
-
-    /** Returns the account UUID as reported by the Minecraft profile. */
-    public String uuid() {
-        return uuid;
-    }
-
-    /** Returns the Minecraft access token. */
-    public String accessToken() {
-        return accessToken;
-    }
-
-    /** Returns the Microsoft (MSA) refresh token used to refresh the account. */
-    public String refreshToken() {
-        return refreshToken;
-    }
-
-    /** Returns the Xbox Live user ID, or an empty string when unavailable. */
-    public String xuid() {
-        return xuid;
-    }
-
-    /** Logs into a Microsoft account interactively, opening (or reporting) the browser URL. */
     public static MicrosoftAccount login(String clientId, Consumer<MicrosoftLoginProgress> listener)
             throws IOException, InterruptedException {
         return login(httpClient(), clientId, listener);
     }
 
-    /**
-     * Logs into a Microsoft account using the given HTTP client, as for tests.
-     */
     static MicrosoftAccount login(HttpClient http, String clientId,
                                   Consumer<MicrosoftLoginProgress> listener)
             throws IOException, InterruptedException {
@@ -150,7 +104,7 @@ public final class MicrosoftAccount {
                     if (error != null) {
                         failure = new IOException("Microsoft authorization failed: "
                                 + error + (params.get("error_description") != null
-                                        ? ": " + params.get("error_description") : ""));
+                                ? ": " + params.get("error_description") : ""));
                     } else if (code == null || code.isEmpty()) {
                         failure = new IOException("Microsoft authorization returned no code");
                     } else {
@@ -159,15 +113,12 @@ public final class MicrosoftAccount {
                 }
                 exchange.sendResponseHeaders(status, page.length);
                 exchange.getResponseBody().write(page);
-                // Unblock the login flow only after the response has been written; otherwise stopping
-                // the server in the finally block would abort the response mid-flight.
                 if (failure != null) {
                     authorizationCode.completeExceptionally(failure);
                 } else if (authorizedCode != null) {
                     authorizationCode.complete(authorizedCode);
                 }
             } catch (IOException ignored) {
-                // The browser may abort before the page is written.
             }
         });
         server.start();
@@ -210,38 +161,14 @@ public final class MicrosoftAccount {
         }
     }
 
-    /** Exchanges the stored refresh token for a new account. */
-    public MicrosoftAccount refresh() throws IOException, InterruptedException {
-        String body = form(Map.of(
-                "client_id", clientId,
-                "scope", SCOPE,
-                "refresh_token", refreshToken,
-                "grant_type", "refresh_token"));
-        Tokens tokens = readTokens(post(http, URI.create(MSA_TOKEN), body, "application/x-www-form-urlencoded"));
-        return exchange(http, clientId, tokens.access_token(), tokens.refresh_token(), null);
-    }
-
-    /**
-     * Saves the account as a JSON file, so it can be reloaded later.
-     * On POSIX systems the file is restricted to owner-only access (mode 600).
-     */
-    public void save(Path file) throws IOException {
-        Objects.requireNonNull(file, "file");
-        Stored stored = new Stored(username, uuid, accessToken, refreshToken, xuid, clientId);
-        ArtifactStore.writeText(file, JSON.toJson(stored));
-        restrictToOwner(file);
-    }
-
     private static void restrictToOwner(Path file) throws IOException {
         try {
             Files.setPosixFilePermissions(file, Set.of(PosixFilePermission.OWNER_READ,
                     PosixFilePermission.OWNER_WRITE));
         } catch (UnsupportedOperationException ignored) {
-            // Файлові системи без POSIX-прав (наприклад, Windows) не потребують mode 600.
         }
     }
 
-    /** Loads a saved account from a JSON file. */
     public static MicrosoftAccount load(Path file) throws IOException {
         Objects.requireNonNull(file, "file");
         Stored stored;
@@ -257,8 +184,6 @@ public final class MicrosoftAccount {
         return new MicrosoftAccount(httpClient(), stored.clientId, stored.username, stored.uuid,
                 stored.accessToken, stored.refreshToken, stored.xuid);
     }
-
-    // --- token exchange ---
 
     private static MicrosoftAccount exchange(HttpClient http, String clientId, String msaAccessToken,
                                              String msaRefreshToken,
@@ -301,8 +226,6 @@ public final class MicrosoftAccount {
         }
         return new MicrosoftAccount(http, clientId, username, uuid, accessToken, msaRefreshToken, xuid);
     }
-
-    // --- HTTP helpers ---
 
     private static String post(HttpClient http, URI uri, String body, String contentType)
             throws IOException, InterruptedException {
@@ -355,8 +278,6 @@ public final class MicrosoftAccount {
         }
     }
 
-    // --- PKCE / state helpers ---
-
     private static String pkceVerifier() {
         return BASE64_URL.encodeToString(randomBytes(96));
     }
@@ -384,11 +305,8 @@ public final class MicrosoftAccount {
         try {
             java.awt.Desktop.getDesktop().browse(url);
         } catch (Exception ignored) {
-            // The listener still receives the URL via the BROWSER_URL stage.
         }
     }
-
-    // --- request building helpers ---
 
     private static String form(Map<String, String> parameters) {
         return parameters.entrySet().stream()
@@ -430,47 +348,6 @@ public final class MicrosoftAccount {
         return URI.create(encoded.toString());
     }
 
-    private static final byte[] AUTHORIZATION_PAGE = "Authorization complete - you may close this page."
-            .getBytes(StandardCharsets.UTF_8);
-
-    // --- nested response records ---
-
-    record Tokens(String access_token, String refresh_token, String error, String error_description) {}
-
-    record Xbl(String Token, XblClaims DisplayClaims) {
-        String token() {
-            return Token;
-        }
-
-        XblClaims displayClaims() {
-            return DisplayClaims;
-        }
-    }
-
-    record XblClaims(List<Xui> xui) {}
-
-    record Xui(String uhs, String xid) {}
-
-    record Xsts(String Token, XstsClaims DisplayClaims) {
-        String token() {
-            return Token;
-        }
-
-        XstsClaims displayClaims() {
-            return DisplayClaims;
-        }
-    }
-
-    record XstsClaims(List<Xui> xui) {}
-
-    record MinecraftTokens(String access_token) {}
-
-    record Profile(String id, String name, String error) {}
-
-    record Stored(String username, String uuid, String accessToken, String refreshToken, String xuid, String clientId) {}
-
-    // --- misc ---
-
     private static String requireText(String value, String what) {
         if (value == null) {
             throw new IllegalStateException("Microsoft account is missing " + what);
@@ -483,5 +360,83 @@ public final class MicrosoftAccount {
                 .connectTimeout(Duration.ofSeconds(10))
                 .followRedirects(HttpClient.Redirect.NORMAL)
                 .build();
+    }
+
+    public String username() {
+        return username;
+    }
+
+    public String uuid() {
+        return uuid;
+    }
+
+    public String accessToken() {
+        return accessToken;
+    }
+
+    public String refreshToken() {
+        return refreshToken;
+    }
+
+    public String xuid() {
+        return xuid;
+    }
+
+    public MicrosoftAccount refresh() throws IOException, InterruptedException {
+        String body = form(Map.of(
+                "client_id", clientId,
+                "scope", SCOPE,
+                "refresh_token", refreshToken,
+                "grant_type", "refresh_token"));
+        Tokens tokens = readTokens(post(http, URI.create(MSA_TOKEN), body, "application/x-www-form-urlencoded"));
+        return exchange(http, clientId, tokens.access_token(), tokens.refresh_token(), null);
+    }
+
+    public void save(Path file) throws IOException {
+        Objects.requireNonNull(file, "file");
+        Stored stored = new Stored(username, uuid, accessToken, refreshToken, xuid, clientId);
+        ArtifactStore.writeText(file, JSON.toJson(stored));
+        restrictToOwner(file);
+    }
+
+    record Tokens(String access_token, String refresh_token, String error, String error_description) {
+    }
+
+    record Xbl(String Token, XblClaims DisplayClaims) {
+        String token() {
+            return Token;
+        }
+
+        XblClaims displayClaims() {
+            return DisplayClaims;
+        }
+    }
+
+    record XblClaims(List<Xui> xui) {
+    }
+
+    record Xui(String uhs, String xid) {
+    }
+
+    record Xsts(String Token, XstsClaims DisplayClaims) {
+        String token() {
+            return Token;
+        }
+
+        XstsClaims displayClaims() {
+            return DisplayClaims;
+        }
+    }
+
+    record XstsClaims(List<Xui> xui) {
+    }
+
+    record MinecraftTokens(String access_token) {
+    }
+
+    record Profile(String id, String name, String error) {
+    }
+
+    record Stored(String username, String uuid, String accessToken, String refreshToken, String xuid, String clientId) {
     }
 }

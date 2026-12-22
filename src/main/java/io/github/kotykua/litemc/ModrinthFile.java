@@ -2,7 +2,6 @@ package io.github.kotykua.litemc;
 
 import java.util.Objects;
 
-/** A downloadable file of a Modrinth version. */
 public record ModrinthFile(String filename, String url, String sha1, Long size, boolean primary) {
     public ModrinthFile {
         filename = Objects.requireNonNull(filename, "file name");

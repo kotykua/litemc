@@ -4,7 +4,6 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Objects;
 
-/** Options for one client process. The Java executable must match the game version's requirements. */
 public record LaunchOptions(Path javaExecutable, int maxMemoryMiB, Resolution resolution,
                             List<String> extraJvmArguments) {
 

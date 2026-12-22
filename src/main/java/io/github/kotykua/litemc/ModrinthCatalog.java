@@ -11,7 +11,6 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.function.Consumer;
 
-/** Queries the Modrinth content API (api.modrinth.com) and downloads version files. */
 final class ModrinthCatalog {
     static final URI API = URI.create("https://api.modrinth.com/v2/");
     static final Set<String> CATEGORIES = Set.of("mod", "resourcepack", "datapack", "shader", "modpack");
@@ -41,7 +40,6 @@ final class ModrinthCatalog {
         };
     }
 
-    /** Lists Modrinth projects of the given category. */
     List<ModrinthProject> projects(String category) throws IOException, InterruptedException {
         requireCategory(category);
         URI url = URI.create(api.toString() + "search?limit=64&facets="
@@ -62,7 +60,6 @@ final class ModrinthCatalog {
         return List.copyOf(projects);
     }
 
-    /** Lists versions of a project for an exact Minecraft version. */
     List<ModrinthVersion> versions(String projectSlug, String minecraftVersion)
             throws IOException, InterruptedException {
         Objects.requireNonNull(projectSlug, "projectSlug");
@@ -98,9 +95,6 @@ final class ModrinthCatalog {
         return List.copyOf(versions);
     }
 
-    /** Downloads all files of a project version into the game directory matching the category:
-     * mods go to {@code mods/}, resource packs to {@code resourcepacks/}, data packs to
-     * {@code datapacks/}, shaders to {@code shaderpacks/}, modpacks to {@code modpacks/}. */
     List<Path> install(String category, ModrinthVersion version, Path gameDirectory,
                        Consumer<InstallProgress> listener) throws IOException, InterruptedException {
         Objects.requireNonNull(version, "version");
@@ -125,14 +119,19 @@ final class ModrinthCatalog {
         return List.copyOf(targets);
     }
 
-    record ProjectJson(String project_id, String project_type, String slug, String title) {}
+    record ProjectJson(String project_id, String project_type, String slug, String title) {
+    }
 
-    record SearchResult(List<ProjectJson> hits) {}
+    record SearchResult(List<ProjectJson> hits) {
+    }
 
     record VersionJson(String id, String version_number, String version_type,
-                       List<String> game_versions, List<String> loaders, List<FileJson> files) {}
+                       List<String> game_versions, List<String> loaders, List<FileJson> files) {
+    }
 
-    record FileJson(String filename, String url, HashesJson hashes, Long size, boolean primary) {}
+    record FileJson(String filename, String url, HashesJson hashes, Long size, boolean primary) {
+    }
 
-    record HashesJson(String sha1) {}
+    record HashesJson(String sha1) {
+    }
 }

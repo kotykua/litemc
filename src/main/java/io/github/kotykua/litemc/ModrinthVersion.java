@@ -3,7 +3,6 @@ package io.github.kotykua.litemc;
 import java.util.List;
 import java.util.Objects;
 
-/** A build (version) of a Modrinth project for specific Minecraft versions and loaders. */
 public record ModrinthVersion(String id, String versionNumber, String versionType,
                               List<String> gameVersions, List<String> loaders, List<ModrinthFile> files) {
     public ModrinthVersion {
