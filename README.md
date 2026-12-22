@@ -2,105 +2,114 @@
 
 # LiteMC
 
-**A Java library for Minecraft: Java Edition launchers.** Installs vanilla and modded clients into isolated game directories and launches them with a nickname or a Microsoft (Xbox) account.
+**A Java library for building Minecraft: Java Edition launchers.**
 
-<p align="center">
-  <a href="https://github.com/kotykua/litemc"><img src="https://img.shields.io/badge/Java-17%2B-007396?logo=java&logoColor=white&style=for-the-badge" alt="Java 17+"></a>
+Install vanilla and modded clients into isolated game directories and launch them
+with an offline nickname or a Microsoft (Xbox) account — no bundled launcher
+executable, just a small library for *your* launcher.
+
+<p>
+  <a href="https://central.sonatype.com/artifact/io.github.kotykua/litemc"><img src="https://img.shields.io/maven-central/v/io.github.kotykua/litemc?style=for-the-badge&logo=apachemaven&logoColor=white&label=Maven%20Central&color=C71A36" alt="Maven Central"></a>
+  <a href="https://javadoc.io/doc/io.github.kotykua/litemc"><img src="https://img.shields.io/badge/Javadoc-latest-5272B4?style=for-the-badge&logo=readthedocs&logoColor=white" alt="Javadoc"></a>
+  <img src="https://img.shields.io/badge/Java-17%2B-ED8B00?style=for-the-badge&logo=openjdk&logoColor=white" alt="Java 17+">
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache_2.0-4caf50?style=for-the-badge" alt="Apache 2.0 License"></a>
-  <a href="https://github.com/kotykua/litemc"><img src="https://img.shields.io/badge/GitHub-kotykua%2Flitemc-24292f?logo=github&logoColor=white&style=for-the-badge" alt="GitHub Repository"></a>
+  <a href="https://github.com/kotykua/litemc"><img src="https://img.shields.io/github/stars/kotykua/litemc?style=for-the-badge&logo=github&color=24292f" alt="GitHub stars"></a>
 </p>
 
-<p align="center">
-
-  [Features](#features) • [Installation](#installation) • [Quick Start](#quick-start) • [Usage](#usage) • [API Overview](#api-overview) • [Building](#building) • [License](#license)
-
+<p>
+  <a href="#-features">Features</a> •
+  <a href="#-requirements">Requirements</a> •
+  <a href="#-installation">Installation</a> •
+  <a href="#-quick-start">Quick Start</a> •
+  <a href="#-usage">Usage</a> •
+  <a href="#-api-overview">API</a> •
+  <a href="#-security--reliability">Security</a> •
+  <a href="#-building-from-source">Building</a> •
+  <a href="#-license">License</a>
 </p>
-
 
 </div>
 
-<div align="center">
-  <img src="https://repobeats.axiom.co/api/embed/95bc0df32911aa92932809ef5d6d09cc0f36850f.svg" alt="Repobeats analytics image">
-</div>
+---
 
-LiteMC is a small Java library with minimal dependencies for Minecraft: Java Edition launchers. It installs vanilla and modded clients into isolated game directories and launches them with an offline nickname or a Microsoft (Xbox/MSA) account — no bundled launcher executable, just a library for your launcher.
+## ✨ Features
 
-## Features
-
-- 📦 **Vanilla clients** — install Minecraft Java Edition versions from Mojang's version manifest (release, snapshot, old_beta, old_alpha) with SHA-1 verification of downloads.
+- 📦 **Vanilla clients** — install any version from Mojang's manifest (release, snapshot, old_beta, old_alpha) with SHA-1-verified downloads.
 - 🔌 **Mod loaders** — Forge, NeoForge, Fabric, Quilt, and LiteLoader via their official metadata APIs and installers.
-- 🌫️ **OptiFine** — build discovery via BMCLAPI with server-provided SHA-1 verification and installer JAR validation; local installer JARs are supported.
-- 🧩 **Modrinth content** — install mods, resource packs, data packs, shaders, and modpacks into the corresponding folders of the game directory.
-- ☕ **JDK installation** — download Eclipse Temurin JDKs from the Adoptium API for the current platform (`installJdk()`, `installJdkFor(version)`).
-- 🔐 **Microsoft accounts** — interactive MSA/Xbox sign-in in the browser (OAuth 2.0 + PKCE), token exchange via Xbox Live/XSTS, persisted JSON accounts with token refresh.
-- 🎮 **Client launch** — launch with an offline nickname (1–16 printable ASCII characters, no spaces) or an online Microsoft account; `LaunchOptions` controls heap size, window resolution, and extra JVM arguments. The selected Java executable must be at least the major version required by the game version.
-- ⚙️ **Reliable downloads** — parallel downloads, MD5/SHA-1/SHA-256 checksum and file-size verification, atomic file moves, retries, and HTTPS-only redirect chains.
+- 🌫️ **OptiFine** — build discovery via BMCLAPI with server-checksum verification and installer JAR validation; local installer JARs work too.
+- 🧩 **Modrinth content** — mods, resource packs, data packs, shaders, and modpacks installed into the right game-folder automatically.
+- ☕ **JDK management** — fetch Eclipse Temurin JDKs from Adoptium, either a specific major version or the one a game version requires.
+- 🔐 **Microsoft accounts** — browser sign-in (OAuth 2.0 + PKCE), Xbox Live/XSTS token exchange, persisted accounts with token refresh.
+- 🎮 **Client launch** — offline nickname or online account; `LaunchOptions` controls heap size, window resolution, and extra JVM flags.
+- ⚙️ **Reliable downloads** — 16 parallel downloads, MD5/SHA-1/SHA-256 + size verification, atomic file replacement, retries, HTTPS-only redirect chains.
 
-## Installation
+## 📋 Requirements
 
-LiteMC is published to Maven Central. Coordinates from `build.gradle.kts`: group `io.github.kotykua`, artifact `litemc` (the version is taken from the `releaseVersion` Gradle property). Published artifact: <https://central.sonatype.com/artifact/io.github.kotykua/litemc>.
+| | |
+|---|---|
+| **Java** | 17+ (for the library; the game's own Java is handled by `installJdk…()`) |
+| **OS** | Windows, macOS, Linux |
+| **Dependencies** | [Gson](https://github.com/google/gson) — the only one |
+| **Network** | needed on first install; manifests, metadata, and files are cached afterwards |
+| **`tar`** | required on Linux/macOS to unpack `.tar.gz` JDK archives |
 
-<details>
-<summary>Gradle (Kotlin DSL)</summary>
+## 📦 Installation
 
-`settings.gradle.kts`:
+LiteMC is on [Maven Central](https://central.sonatype.com/artifact/io.github.kotykua/litemc) — no extra repositories needed.
+
+<details open>
+<summary><b>Gradle (Kotlin DSL)</b></summary>
 
 ```kotlin
-includeBuild("../litemc")
-```
+repositories {
+    mavenCentral()
+}
 
-`build.gradle.kts`:
-
-```kotlin
 dependencies {
-    implementation("io.github.kotykua:litemc:1.0-SNAPSHOT")
+    implementation("io.github.kotykua:litemc:1.0.4")
 }
 ```
-
 </details>
 
 <details>
-<summary>Gradle (Groovy)</summary>
-
-`settings.gradle`:
+<summary><b>Gradle (Groovy)</b></summary>
 
 ```groovy
-includeBuild("../litemc")
-```
+repositories {
+    mavenCentral()
+}
 
-`build.gradle`:
-
-```groovy
 dependencies {
-    implementation 'io.github.kotykua:litemc:1.0-SNAPSHOT'
+    implementation 'io.github.kotykua:litemc:1.0.4'
 }
 ```
-
 </details>
 
 <details>
-<summary>Maven</summary>
-
-First, install the built JAR into your local repository:
-
-```bash
-mvn install:install-file -Dfile=litemc-1.0-SNAPSHOT.jar -DgroupId=io.github.kotykua \
-    -DartifactId=litemc -Dversion=1.0-SNAPSHOT -Dpackaging=jar
-```
-
-Then add:
+<summary><b>Maven</b></summary>
 
 ```xml
 <dependency>
     <groupId>io.github.kotykua</groupId>
     <artifactId>litemc</artifactId>
-    <version>1.0-SNAPSHOT</version>
+    <version>1.0.4</version>
 </dependency>
 ```
-
 </details>
 
-## Quick Start
+<details>
+<summary><b>Local snapshot build</b></summary>
+
+```bash
+git clone https://github.com/kotykua/litemc.git
+cd litemc
+./gradlew publishToMavenLocal
+```
+
+Then add `mavenLocal()` to your repositories and depend on `io.github.kotykua:litemc:1.0-SNAPSHOT`.
+</details>
+
+## 🚀 Quick Start
 
 ```java
 import io.github.kotykua.litemc.LaunchOptions;
@@ -111,94 +120,188 @@ import java.nio.file.Path;
 
 public class Main {
     public static void main(String[] args) throws Exception {
-        // Shared cache: version metadata, libraries, and downloads are reused across instances.
+        // Shared cache: metadata, libraries, and assets are reused across instances.
         var launcher = new MinecraftLauncher(Path.of("launcher-data", "cache"));
 
-        // Install the Temurin JDK needed to run the game (the first run requires internet access).
-        Path jdk = launcher.installJdk();
-
-        // Get the latest release — client files are not downloaded yet.
+        // Pick the latest release — nothing is downloaded yet.
         VersionInfo version = launcher.versionInfo(launcher.versions().latestRelease());
 
-        // Install the client into its own game directory with per-file progress.
+        // Install the exact Temurin JDK this Minecraft version requires.
+        Path jdk = launcher.installJdkFor(version.id());
+
+        // Install the client into its own game directory, with per-file progress.
         var installation = launcher.install(version.id(), Path.of("instances", "vanilla"),
                 progress -> System.out.printf("%d/%d %s%n",
                         progress.completed(), progress.total(), progress.file()));
 
         // Launch with an offline nickname (1–16 printable ASCII characters, no spaces).
-        var options = new LaunchOptions(Path.of(jdk.toString(), "bin", "java"), 2048);
+        var options = new LaunchOptions(jdk.resolve("bin/java"), 2048);
         Process game = installation.launch(options, "Player");
 
-        // The error stream is merged into the input stream; drain it while the game is running.
+        // stderr is merged into stdout — drain it while the game runs.
         game.getInputStream().transferTo(System.out);
         System.out.println("Exit code: " + game.waitFor());
     }
 }
 ```
 
-## Usage
+> 💡 On Windows, use `jdk.resolve("bin/java.exe")`.
 
-**Mod loaders** — list versions first, then install:
+## 📖 Usage
+
+### 🔌 Mod loaders
 
 ```java
 import io.github.kotykua.litemc.Loader;
 
-// loaderVersions(Loader.FABRIC, "1.20.1") returns a list of available loader builds
-var fabric = launcher.install(Loader.FABRIC, "1.20.1", "0.16.14",
+// Available builds, newest first: FORGE, NEOFORGE, FABRIC, QUILT, LITELOADER.
+List<String> builds = launcher.loaderVersions(Loader.FABRIC, "1.20.1");
+
+var fabric = launcher.install(Loader.FABRIC, "1.20.1", builds.get(0),
         Path.of("instances", "fabric"));
+
 Process game = fabric.launch(options, "MyNickname");
 ```
 
-**OptiFine** — filter out preview builds and install:
+Forge and NeoForge installers run headlessly in an isolated directory under
+`cache/loaders/`; their libraries never pollute the vanilla ones.
+
+### 🌫️ OptiFine
 
 ```java
+// From the BMCLAPI catalog — skip preview/beta/alpha builds:
 var build = launcher.optiFineVersions("1.20.1").stream()
-        .filter(version -> !version.isPreview())
+        .filter(v -> !v.isPreview())
         .findFirst()
         .orElseThrow();
 var optifine = launcher.installOptiFine(build, Path.of("instances", "optifine"));
+
+// …or from a locally downloaded installer JAR:
+var local = launcher.installOptiFine("1.20.1",
+        Path.of("downloads", "optifine-installer.jar"),
+        Path.of("instances", "optifine"));
 ```
 
-**Modrinth content** — installed into `mods/`, `resourcepacks/`, `datapacks/`, `shaderpacks/`, or `modpacks/`:
+### 🧩 Modrinth content
 
 ```java
+// Browse projects of a category:
+List<ModrinthProject> mods = launcher.modrinthProjects("mod");
+
+// Inspect versions compatible with a game version:
+List<ModrinthVersion> versions = launcher.modrinthVersions("sodium", "1.20.1");
+
+// Install the latest release-channel build into the game directory:
 List<Path> files = launcher.installModrinth("mod", "sodium", "1.20.1",
         Path.of("instances", "sodium"));
 ```
 
-**Microsoft account** — OAuth sign-in via the browser, then an online launch:
+| Category | Game folder |
+|---|---|
+| `mod` | `mods/` |
+| `resourcepack` | `resourcepacks/` |
+| `datapack` | `datapacks/` |
+| `shader` | `shaderpacks/` |
+| `modpack` | `modpacks/` |
+
+### 🔐 Microsoft accounts
 
 ```java
+// Interactive browser sign-in (OAuth 2.0 + PKCE, loopback redirect).
+// clientId = your Azure application (public client) ID.
 var account = launcher.loginMicrosoft("YOUR_CLIENT_ID", progress -> {
     if (progress.stage() == MicrosoftLoginProgress.Stage.BROWSER_URL) {
-        System.out.println(progress.url());
+        System.out.println("Open: " + progress.url());
     }
 });
+
 Process game = installation.launch(options, account);
 ```
 
-Accounts are stored in `cache/accounts/microsoft/<uuid>.json` and can be loaded via `MicrosoftAccount.load()` and refreshed via `account.refresh()`.
+Accounts are saved to `cache/accounts/microsoft/<uuid>.json` (owner-only permissions
+on POSIX). Minecraft access tokens expire after ~24 hours — restore and refresh later:
 
-## API Overview
+```java
+var saved = MicrosoftAccount.load(Path.of("launcher-data", "cache",
+        "accounts", "microsoft", account.uuid() + ".json"));
+var fresh = saved.refresh();   // returns a new account; the old one is unchanged
+fresh.save(Path.of("launcher-data", "cache", "accounts", "microsoft",
+        fresh.uuid() + ".json"));
+```
 
-All classes live in the `io.github.kotykua.litemc` package.
+### ☕ JDK management
+
+```java
+Path jdk17 = launcher.installJdk();             // latest Temurin 17 (default)
+Path jdk21 = launcher.installJdk(21);           // any major version
+Path auto  = launcher.installJdkFor("1.21.4");  // whatever that version requires
+```
+
+JDKs land in `cache/jdks/temurin-<version>/` and are downloaded only once.
+
+### 🎮 Launch options
+
+```java
+var options = new LaunchOptions(
+        jdk.resolve("bin/java"),
+        4096,                                     // max heap, MiB
+        new LaunchOptions.Resolution(1280, 720),  // optional window size
+        List.of("-XX:+UseZGC"));                  // extra JVM arguments
+
+Process game = installation.launch(options, account); // or a nickname
+```
+
+Launching fails fast if the selected Java executable is older than the major
+version the game requires. Each run extracts natives into a temporary directory
+that is cleaned up automatically when the process exits.
+
+## 🧭 API Overview
+
+All public classes live in `io.github.kotykua.litemc`.
 
 | Class | Purpose |
 |---|---|
-| `MinecraftLauncher` | Entry point: version catalog, installation, loaders, OptiFine, Modrinth, JDK installation, and Microsoft sign-in |
-| `Installation` | A prepared vanilla/modded client in its own game directory — launch offline with a nickname or online with a Microsoft account |
-| `LaunchOptions` (+ `LaunchOptions.Resolution`) | Java executable, maximum heap size (MiB), optional window resolution, extra JVM arguments |
-| `VersionInfo` | Version ID, type, and required Java major version (`javaMajorVersion()`) |
-| `VersionCatalog` | Mojang version catalog: `latestRelease()`, `latestSnapshot()`, `require(id)` |
-| `Loader` | Supported loaders: `FORGE`, `NEOFORGE`, `FABRIC`, `QUILT`, `LITELOADER` |
-| `OptiFineVersion` | BMCLAPI build: MC version, type, patch, file name, Forge note; `isPreview()` |
-| `ModrinthProject`, `ModrinthVersion`, `ModrinthFile` | Modrinth projects and their version files |
-| `MicrosoftAccount`, `MicrosoftLoginProgress` | MSA/Xbox sign-in (OAuth + PKCE), token exchange, save/load/refresh; login stages |
-| `InstallProgress` | Per-file installation progress: `completed()`, `total()`, `file()`, `downloaded()` |
+| `MinecraftLauncher` | Entry point: version catalog, installation, loaders, OptiFine, Modrinth, JDKs, Microsoft sign-in |
+| `Installation` | A prepared client in its own game directory — `launch(options, nickname)` or `launch(options, account)` |
+| `LaunchOptions` (+ `Resolution`) | Java executable, max heap (MiB), optional resolution, extra JVM arguments |
+| `VersionCatalog` | `latestRelease()`, `latestSnapshot()`, `versions()`, `require(id)` |
+| `VersionInfo` | Version ID, type, required Java major version |
+| `Loader` | `FORGE`, `NEOFORGE`, `FABRIC`, `QUILT`, `LITELOADER` |
+| `OptiFineVersion` | BMCLAPI build descriptor; `isPreview()` |
+| `ModrinthProject` / `ModrinthVersion` / `ModrinthFile` | Modrinth projects, versions, and their files |
+| `MicrosoftAccount` / `MicrosoftLoginProgress` | Sign-in, `save` / `load` / `refresh`; login stages |
+| `InstallProgress` | Per-file progress: `completed()`, `total()`, `file()`, `downloaded()` |
 
-Internal classes — `ArtifactStore`, `Installer`, `LoaderCatalog`, `LoaderProfiles`, `Metadata`, `MavenArtifact`, `JdkCatalog`, `JdkInstaller`, `ModrinthCatalog`, `OptiFineCatalog`, `ThirdPartyInstaller` — handle downloads, manifests, and third-party installers inside the library.
+I/O methods throw `IOException` / `InterruptedException`; unknown IDs or invalid
+arguments fail with `IllegalArgumentException`. Everything else — download
+plumbing, metadata parsing, third-party installer runners — is package-private.
 
-## Building
+### 🗂️ Cache layout
+
+```
+cache/
+├── version-manifest-v2.json      # Mojang version manifest (offline fallback)
+├── versions/<id>/                # version JSON + client JAR
+├── libraries/                    # shared libraries, Maven layout
+├── assets/                       # indexes, objects, virtual assets, log configs
+├── natives/                      # per-run native extraction (auto-cleaned)
+├── metadata/                     # cached loader catalogs
+├── installers/                   # Forge/NeoForge/OptiFine installers, JDK archives
+├── loaders/                      # generated Forge/NeoForge/OptiFine profiles
+├── jdks/temurin-<version>/       # installed JDKs
+└── accounts/microsoft/<uuid>.json
+```
+
+## 🔒 Security & Reliability
+
+- **HTTPS-only downloads** — every hop of every redirect chain is re-validated.
+- **Checksums everywhere** — MD5 / SHA-1 / SHA-256 plus file size, verified *before* a file is moved into place; Maven artifacts without a checksum require a trusted `.sha1` sidecar.
+- **Atomic writes & retries** — temp file → atomic move, transient failures retried with backoff, 16 parallel downloads.
+- **Zip-Slip-safe extraction** — natives and JDK archives cannot escape their target directory; metadata paths are validated against traversal.
+- **OAuth 2.0 + PKCE (S256)** — random `state`, loopback-only redirect receiver; account files are `0600` on POSIX.
+- **Offline-friendly** — cached manifests and loader catalogs are used when the network is unavailable.
+
+## 🛠️ Building from Source
 
 ```bash
 git clone https://github.com/kotykua/litemc.git
@@ -206,12 +309,26 @@ cd litemc
 ./gradlew build
 ```
 
-JDK 17+ is required; Gradle 9.8 runs via the wrapper. Tests run on JUnit 5, JaCoCo reports are written to `build/reports/jacoco`; the built JAR ends up in `build/libs/`.
+- JDK 17+ required; the Gradle wrapper handles Gradle itself.
+- Tests run on JUnit Jupiter; JaCoCo coverage reports go to `build/reports/jacoco`.
+- The JAR is written to `build/libs/`.
 
-## License
+Publishing a release (maintainers, GPG-signed to Maven Central):
 
-LiteMC is released under the Apache License 2.0 — see [LICENSE](LICENSE).
+```bash
+./gradlew publish -PreleaseVersion=1.0.5
+```
+
+## 📄 License
+
+LiteMC is released under the **Apache License 2.0** — see [LICENSE](LICENSE) for the full text.
+
+> LiteMC is not an official Minecraft product and is not approved by or associated with Mojang or Microsoft.
 
 <div align="center">
-  <p>Maintained with ☕ by <a href="https://github.com/kotykua">kotykua</a></p>
+
+<img src="https://repobeats.axiom.co/api/embed/95bc0df32911aa92932809ef5d6d09cc0f36850f.svg" alt="Repobeats analytics image">
+
+<sub>Maintained with ☕ by <a href="https://github.com/kotykua">kotykua</a></sub>
+
 </div>
