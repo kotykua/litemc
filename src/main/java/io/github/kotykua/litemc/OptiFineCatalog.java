@@ -136,7 +136,7 @@ final class OptiFineCatalog {
         Path hashFile = directory.resolve("installer.sha256");
 
         if (Files.isRegularFile(jar) && Files.isRegularFile(hashFile) && Files.size(hashFile) == 64) {
-            String cachedHash = new String(Files.readAllBytes(hashFile), StandardCharsets.US_ASCII);
+            String cachedHash = Files.readString(hashFile, StandardCharsets.US_ASCII);
             if (cachedHash.equals(ArtifactStore.hash(jar, "SHA-256"))) {
                 return jar;
             }
