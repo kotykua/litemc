@@ -1,38 +1,65 @@
 # CLAUDE.md
 
-This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+Behavioral guidelines to reduce common LLM coding mistakes. Merge with project-specific instructions as needed.
 
-## Commands
+**Tradeoff:** These guidelines bias toward caution over speed. For trivial tasks, use judgment.
 
-The project is a Gradle (Kotlin DSL) Java 17+ library; Gradle 9.8 runs from the wrapper.
+## 1. Think Before Coding
 
-- `./gradlew build` — compile, run tests, and assemble the JAR (`build/libs/`).
-- `./gradlew test` — run the JUnit 5 test suite.
-- `./gradlew test --tests "io.github.kotykua.litemc.MinecraftLauncherTest"` — run a single test class (use `--tests "ClassName#methodName"` for one method).
-- `./gradlew check` — full verification (build plus checks; run before opening a PR).
-- `./gradlew jacocoTestReport` — coverage report in `build/reports/jacoco/`.
+**Don't assume. Don't hide confusion. Surface tradeoffs.**
 
-The repo's global CLAUDE.md wraps shell commands through `rtk` (token-optimizing proxy), so plain commands like `git status` are rewritten automatically — do not add `rtk` prefixes yourself. Avoid committing any `Co-Authored-By: Claude` attribution; GitHub must not show Claude as a co-author.
+Before implementing:
+- State your assumptions explicitly. If uncertain, ask.
+- If multiple interpretations exist, present them - don't pick silently.
+- If a simpler approach exists, say so. Push back when warranted.
+- If something is unclear, stop. Name what's confusing. Ask.
 
-## Architecture
+## 2. Simplicity First
 
-All code lives in `io.github.kotykua.litemc` (`src/main/java`). `MinecraftLauncher` is the entry point: it owns the shared download cache, the Mojang version catalog, loaders, OptiFine, Modrinth, Temurin JDK installs, and Microsoft login.
+**Minimum code that solves the problem. Nothing speculative.**
 
-Public API surface (keep these public; do not expand unless necessary):
-- `MinecraftLauncher`, `Installation`, `LaunchOptions` (+ `LaunchOptions.Resolution`)
-- `VersionCatalog`, `VersionInfo`, `InstallProgress`
-- `Loader`, `OptiFineVersion`, `ModrinthProject`, `ModrinthVersion`, `ModrinthFile`
-- `MicrosoftAccount`, `MicrosoftLoginProgress`
+- No features beyond what was asked.
+- No abstractions for single-use code.
+- No "flexibility" or "configurability" that wasn't requested.
+- No error handling for impossible scenarios.
+- If you write 200 lines and it could be 50, rewrite it.
 
-Everything else (`ArtifactStore`, `Installer`, `LoaderCatalog`, `LoaderProfiles`, `ThirdPartyInstaller`, `OptiFineCatalog`, `ModrinthCatalog`, `JdkCatalog`, `JdkInstaller`, `Metadata`, `MavenArtifact`, `Platform`) is package-private/internal. Do not expose internals as `public`.
+Ask yourself: "Would a senior engineer say this is overcomplicated?" If yes, simplify.
 
-Key invariants to preserve when editing:
-- JSON is parsed strictly via `Metadata.GSON` (`Strictness.STRICT`); use `Metadata.required(...)` for JSON payload fields and `Objects.requireNonNull(...)` for public API preconditions.
-- Untrusted archive/file names must never be passed raw to `Path.resolve()`; sanitize through `ArtifactStore.resolve(root, name)` or `LoaderCatalog.segment(name)`, and guard zip/jar extraction against Zip Slip (`resolved.startsWith(base)`).
-- Downloads are atomic: write to `.part` files and move with `ATOMIC_MOVE` via `ArtifactStore` so interrupted operations never leave corrupted files.
-- HTTPS-only URLs and redirect chains; `http://127.0.0.1` is allowed only for local OAuth callbacks and test stubs.
-- Verify sizes and checksums (MD5/SHA-1/SHA-256) where provided; external processes (installers, `tar`) need strict timeouts and `finally`-block cleanup of descendants.
+## 3. Surgical Changes
 
-Tests (`src/test/java`) use JUnit 5 and must not hit live Mojang/Microsoft/Adoptium/Modrinth/BMCLAPI endpoints — catalog and launcher constructors accept custom `URI` endpoints and `HttpClient` instances for local stubs (`StubHttpClient`). Test installer fixtures live in `src/test/fixtures/installer` and are wired into the test source set by `build.gradle.kts`.
+**Touch only what you must. Clean up only your own mess.**
 
-If you add or change a public API method or behavior, update `README.md` accordingly. Commit messages use the repo's existing style (Ukrainian, sentence case); do not append Claude co-authorship attribution.
+When editing existing code:
+- Don't "improve" adjacent code, comments, or formatting.
+- Don't refactor things that aren't broken.
+- Match existing style, even if you'd do it differently.
+- If you notice unrelated dead code, mention it - don't delete it.
+
+When your changes create orphans:
+- Remove imports/variables/functions that YOUR changes made unused.
+- Don't remove pre-existing dead code unless asked.
+
+The test: Every changed line should trace directly to the user's request.
+
+## 4. Goal-Driven Execution
+
+**Define success criteria. Loop until verified.**
+
+Transform tasks into verifiable goals:
+- "Add validation" → "Write tests for invalid inputs, then make them pass"
+- "Fix the bug" → "Write a test that reproduces it, then make it pass"
+- "Refactor X" → "Ensure tests pass before and after"
+
+For multi-step tasks, state a brief plan:
+```
+1. [Step] → verify: [check]
+2. [Step] → verify: [check]
+3. [Step] → verify: [check]
+```
+
+Strong success criteria let you loop independently. Weak criteria ("make it work") require constant clarification.
+
+---
+
+**These guidelines are working if:** fewer unnecessary changes in diffs, fewer rewrites due to overcomplication, and clarifying questions come before implementation rather than after mistakes.
