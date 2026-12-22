@@ -23,6 +23,29 @@ final class OptiFineCatalog {
         this.api = api;
     }
 
+    private static void verifyInstaller(Path file, HttpResponse<Path> response) throws IOException {
+        String actualHash = ArtifactStore.hash(file, "SHA-1");
+        boolean checksumFound = false;
+        for (var stage = response; stage != null; stage = stage.previousResponse().orElse(null)) {
+            String sha1 = stage.headers().firstValue("X-BMCLAPI-Hash").orElse(null);
+            if (sha1 != null) {
+                if (!sha1.matches("[0-9a-fA-F]{40}") || !sha1.equalsIgnoreCase(actualHash)) {
+                    throw new IOException("BMCLAPI OptiFine installer does not match the download checksum");
+                }
+                checksumFound = true;
+            }
+        }
+        if (!checksumFound) {
+            throw new IOException("BMCLAPI did not provide a checksum for the OptiFine installer");
+        }
+        try (var jar = new JarFile(file.toFile())) {
+            var installer = jar.getJarEntry("optifine/Installer.class");
+            if (installer == null || installer.getSize() == 0) {
+                throw new IOException("BMCLAPI download does not contain the OptiFine installer");
+            }
+        }
+    }
+
     List<OptiFineVersion> versions() throws IOException, InterruptedException {
         return readVersions("versionList");
     }
@@ -70,28 +93,6 @@ final class OptiFineCatalog {
         return jar;
     }
 
-    private static void verifyInstaller(Path file, HttpResponse<Path> response) throws IOException {
-        String actualHash = ArtifactStore.hash(file, "SHA-1");
-        boolean checksumFound = false;
-        for (var stage = response; stage != null; stage = stage.previousResponse().orElse(null)) {
-            String sha1 = stage.headers().firstValue("X-BMCLAPI-Hash").orElse(null);
-            if (sha1 != null) {
-                if (!sha1.matches("[0-9a-fA-F]{40}") || !sha1.equalsIgnoreCase(actualHash)) {
-                    throw new IOException("BMCLAPI OptiFine installer does not match the download checksum");
-                }
-                checksumFound = true;
-            }
-        }
-        if (!checksumFound) {
-            throw new IOException("BMCLAPI did not provide a checksum for the OptiFine installer");
-        }
-        try (var jar = new JarFile(file.toFile())) {
-            var installer = jar.getJarEntry("optifine/Installer.class");
-            if (installer == null || installer.getSize() == 0) {
-                throw new IOException("BMCLAPI download does not contain the OptiFine installer");
-            }
-        }
+    private record Entry(String mcversion, String type, String patch, String filename, String forge) {
     }
-
-    private record Entry(String mcversion, String type, String patch, String filename, String forge) {}
 }

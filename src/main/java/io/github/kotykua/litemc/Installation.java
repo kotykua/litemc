@@ -24,7 +24,6 @@ import java.util.zip.ZipInputStream;
 
 import static io.github.kotykua.litemc.Metadata.required;
 
-/** A prepared vanilla client and the game directory in which it runs. */
 public final class Installation {
     private static final Pattern PLACEHOLDER = Pattern.compile("\\$\\{([^}]+)}");
     private static final Pattern PLAYER_NAME = Pattern.compile("[!-~]{1,16}");
@@ -42,6 +41,69 @@ public final class Installation {
         this.layout = layout;
     }
 
+    private static String stringArgument(JsonElement element) throws IOException {
+        if (!element.isJsonPrimitive() || !element.getAsJsonPrimitive().isString()) {
+            throw new IOException("Minecraft argument must be a string");
+        }
+        return element.getAsString();
+    }
+
+    private static List<String> substitute(List<String> template, Map<String, String> values) throws IOException {
+        List<String> result = new ArrayList<>(template.size());
+        for (String argument : template) {
+            var matcher = PLACEHOLDER.matcher(argument);
+            StringBuilder expanded = new StringBuilder();
+            while (matcher.find()) {
+                String value = values.get(matcher.group(1));
+                if (value == null) {
+                    throw new IOException("Unsupported Minecraft argument: " + matcher.group(1));
+                }
+                matcher.appendReplacement(expanded, Matcher.quoteReplacement(value));
+            }
+            result.add(matcher.appendTail(expanded).toString());
+        }
+        return result;
+    }
+
+    private static void extract(NativeArchive archive, Path natives) throws IOException {
+        Path normalizedNatives = natives.toAbsolutePath().normalize();
+        try (var zip = new ZipInputStream(Files.newInputStream(archive.path()))) {
+            for (var entry = zip.getNextEntry(); entry != null; entry = zip.getNextEntry()) {
+                String name = entry.getName();
+                if (!entry.isDirectory() && archive.excluded().stream().noneMatch(name::startsWith)) {
+                    Path target = ArtifactStore.resolve(normalizedNatives, name).toAbsolutePath().normalize();
+                    if (!target.startsWith(normalizedNatives)) {
+                        throw new IOException("Invalid zip entry path: " + name);
+                    }
+                    Files.createDirectories(target.getParent());
+                    Files.copy(zip, target, StandardCopyOption.REPLACE_EXISTING);
+                }
+            }
+        }
+    }
+
+    private static void cleanDirectory(Path root) {
+        try {
+            Files.walkFileTree(root, new SimpleFileVisitor<>() {
+                @Override
+                public FileVisitResult visitFile(Path file, BasicFileAttributes attributes) throws IOException {
+                    Files.delete(file);
+                    return FileVisitResult.CONTINUE;
+                }
+
+                @Override
+                public FileVisitResult postVisitDirectory(Path directory, IOException failure) throws IOException {
+                    if (failure != null) {
+                        throw failure;
+                    }
+                    Files.delete(directory);
+                    return FileVisitResult.CONTINUE;
+                }
+            });
+        } catch (IOException ignored) {
+        }
+    }
+
     public VersionInfo version() {
         return version;
     }
@@ -50,10 +112,6 @@ public final class Installation {
         return layout.gameDirectory();
     }
 
-    /**
-     * Starts the game with a local nickname of 1–16 printable ASCII characters, excluding spaces.
-     * Standard error is merged into the process input stream, which callers should drain while the game runs.
-     */
     public Process launch(LaunchOptions options, String playerName) throws IOException {
         Objects.requireNonNull(options, "options");
         if (!PLAYER_NAME.matcher(Objects.requireNonNull(playerName, "playerName")).matches()) {
@@ -62,10 +120,6 @@ public final class Installation {
         return launch(options, offlineArguments(options, playerName));
     }
 
-    /**
-     * Starts the game with an online Microsoft account.
-     * Standard error is merged into the process input stream, which callers should drain while the game runs.
-     */
     public Process launch(LaunchOptions options, MicrosoftAccount account) throws IOException {
         Objects.requireNonNull(options, "options");
         return launch(options, microsoftArguments(options, Objects.requireNonNull(account, "account")));
@@ -83,7 +137,6 @@ public final class Installation {
             for (Path child : children.toList()) {
                 String name = child.getFileName().toString();
                 if (Files.isDirectory(child) && (name.startsWith("run-") || name.startsWith("natives-"))) {
-                    // Тимчасові директорії від попередніх сесій, які не завершилися нормально (SIGKILL, збиття живлення).
                     cleanDirectory(child);
                 }
             }
@@ -233,71 +286,10 @@ public final class Installation {
         return substitute(selected, variables);
     }
 
-    private static String stringArgument(JsonElement element) throws IOException {
-        if (!element.isJsonPrimitive() || !element.getAsJsonPrimitive().isString()) {
-            throw new IOException("Minecraft argument must be a string");
-        }
-        return element.getAsString();
+    record NativeArchive(Path path, List<String> excluded) {
     }
 
-    private static List<String> substitute(List<String> template, Map<String, String> values) throws IOException {
-        List<String> result = new ArrayList<>(template.size());
-        for (String argument : template) {
-            var matcher = PLACEHOLDER.matcher(argument);
-            StringBuilder expanded = new StringBuilder();
-            while (matcher.find()) {
-                String value = values.get(matcher.group(1));
-                if (value == null) {
-                    throw new IOException("Unsupported Minecraft argument: " + matcher.group(1));
-                }
-                matcher.appendReplacement(expanded, Matcher.quoteReplacement(value));
-            }
-            result.add(matcher.appendTail(expanded).toString());
-        }
-        return result;
-    }
-
-    private static void extract(NativeArchive archive, Path natives) throws IOException {
-        Path normalizedNatives = natives.toAbsolutePath().normalize();
-        try (var zip = new ZipInputStream(Files.newInputStream(archive.path()))) {
-            for (var entry = zip.getNextEntry(); entry != null; entry = zip.getNextEntry()) {
-                String name = entry.getName();
-                if (!entry.isDirectory() && archive.excluded().stream().noneMatch(name::startsWith)) {
-                    Path target = ArtifactStore.resolve(normalizedNatives, name).toAbsolutePath().normalize();
-                    if (!target.startsWith(normalizedNatives)) {
-                        throw new IOException("Invalid zip entry path: " + name);
-                    }
-                    Files.createDirectories(target.getParent());
-                    Files.copy(zip, target, StandardCopyOption.REPLACE_EXISTING);
-                }
-            }
-        }
-    }
-
-    private static void cleanDirectory(Path root) {
-        try {
-            Files.walkFileTree(root, new SimpleFileVisitor<>() {
-                @Override
-                public FileVisitResult visitFile(Path file, BasicFileAttributes attributes) throws IOException {
-                    Files.delete(file);
-                    return FileVisitResult.CONTINUE;
-                }
-
-                @Override
-                public FileVisitResult postVisitDirectory(Path directory, IOException failure) throws IOException {
-                    if (failure != null) {
-                        throw failure;
-                    }
-                    Files.delete(directory);
-                    return FileVisitResult.CONTINUE;
-                }
-            });
-        } catch (IOException ignored) {
-            // Cleanup is best-effort after the game exits.
-        }
-    }
-
-    record NativeArchive(Path path, List<String> excluded) {}
     record Layout(Path gameDirectory, Path libraries, Path assets, Path gameAssets, Path nativesRoot,
-                  Path loggingFile, List<Path> classpath, List<NativeArchive> natives) {}
+                  Path loggingFile, List<Path> classpath, List<NativeArchive> natives) {
+    }
 }
