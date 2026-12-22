@@ -19,18 +19,18 @@
 
 </div>
 
-LiteMC — це невелика Java-бібліотека з мінімумом залежностей для лаунчерів Minecraft: Java Edition. Вона встановлює ванільні та модові клієнти в ізольовані ігрові директорії та запускає їх з офлайн-нікнеймом або обліковим записом Microsoft (Xbox/MSA) — жодного вбудованого виконуваного файлу лаунчера, лише бібліотека для вашого лаунчера.
+LiteMC - це невелика Java-бібліотека з мінімумом залежностей для лаунчерів Minecraft: Java Edition. Вона встановлює ванільні та модові клієнти в ізольовані ігрові директорії та запускає їх з офлайн-нікнеймом або обліковим записом Microsoft (Xbox/MSA) - жодного вбудованого виконуваного файлу лаунчера, лише бібліотека для вашого лаунчера.
 
 ## Можливості
 
-- 📦 **Ванільні клієнти** — встановлення версій Minecraft Java Edition з маніфесту версій Mojang (release, snapshot, old_beta, old_alpha) із перевіркою завантажень за SHA-1.
-- 🔌 **Мод-лоадери** — Forge, NeoForge, Fabric, Quilt і LiteLoader через їхні офіційні API метаданих та інсталятори.
-- 🌫️ **OptiFine** — пошук збірок через BMCLAPI з перевіркою SHA-1, яку надає сервер, та валідацією JAR-інсталятора; підтримуються локальні JAR-інсталятори.
-- 🧩 **Контент Modrinth** — встановлення модів, ресурспаків, датапаків, шейдерів і модпаків у відповідні папки ігрової директорії.
-- ☕ **Встановлення JDK** — завантаження Eclipse Temurin JDK з Adoptium API для поточної платформи (`installJdk()`, `installJdkFor(version)`).
-- 🔐 **Облікові записи Microsoft** — інтерактивний вхід MSA/Xbox у браузері (OAuth 2.0 + PKCE), обмін токенів через Xbox Live/XSTS, збережені JSON-акаунти з оновленням токенів.
-- 🎮 **Запуск клієнта** — запуск з офлайн-нікнеймом (1–16 друкованих ASCII-символів, без пробілів) або онлайн-акаунтом Microsoft; `LaunchOptions` керує розміром купи (heap), роздільною здатністю вікна та додатковими JVM-аргументами. Обраний виконуваний файл Java має бути не старшим за мажорну версію, яку вимагає версія гри.
-- ⚙️ **Надійні завантаження** — паралельні завантаження, перевірка контрольних сум MD5/SHA-1/SHA-256 та розміру файлів, атомарні переміщення файлів, повторні спроби та ланцюги редиректів лише через HTTPS.
+- 📦 **Ванільні клієнти** - встановлення версій Minecraft Java Edition з маніфесту версій Mojang (release, snapshot, old_beta, old_alpha) із перевіркою завантажень за SHA-1.
+- 🔌 **Мод-лоадери** - Forge, NeoForge, Fabric, Quilt і LiteLoader через їхні офіційні API метаданих та інсталятори.
+- 🌫️ **OptiFine** - пошук збірок через BMCLAPI з перевіркою SHA-1, яку надає сервер, та валідацією JAR-інсталятора; підтримуються локальні JAR-інсталятори.
+- 🧩 **Контент Modrinth** - встановлення модів, ресурспаків, датапаків, шейдерів і модпаків у відповідні папки ігрової директорії.
+- ☕ **Встановлення JDK** - завантаження Eclipse Temurin JDK з Adoptium API для поточної платформи (`installJdk()`, `installJdkFor(version)`).
+- 🔐 **Облікові записи Microsoft** - інтерактивний вхід MSA/Xbox у браузері (OAuth 2.0 + PKCE), обмін токенів через Xbox Live/XSTS, збережені JSON-акаунти з оновленням токенів.
+- 🎮 **Запуск клієнта** - запуск з офлайн-нікнеймом (1–16 друкованих ASCII-символів, без пробілів) або онлайн-акаунтом Microsoft; `LaunchOptions` керує розміром купи (heap), роздільною здатністю вікна та додатковими JVM-аргументами. Обраний виконуваний файл Java має бути не старшим за мажорну версію, яку вимагає версія гри.
+- ⚙️ **Надійні завантаження** - паралельні завантаження, перевірка контрольних сум MD5/SHA-1/SHA-256 та розміру файлів, атомарні переміщення файлів, повторні спроби та ланцюги редиректів лише через HTTPS.
 
 ## Встановлення
 
@@ -113,7 +113,7 @@ public class Main {
         // Встановлюємо Temurin JDK, потрібний для запуску гри (перший запуск потребує інтернету).
         Path jdk = launcher.installJdk();
 
-        // Отримуємо останній реліз — файли клієнта ще не завантажуються.
+        // Отримуємо останній реліз - файли клієнта ще не завантажуються.
         VersionInfo version = launcher.versionInfo(launcher.versions().latestRelease());
 
         // Встановлюємо клієнт у власну ігрову директорію з прогресом для кожного файлу.
@@ -134,7 +134,7 @@ public class Main {
 
 ## Використання
 
-**Мод-лоадери** — спочатку отримайте список версій, потім встановіть:
+**Мод-лоадери** - спочатку отримайте список версій, потім встановіть:
 
 ```java
 import io.github.kotykua.litemc.Loader;
@@ -145,7 +145,7 @@ var fabric = launcher.install(Loader.FABRIC, "1.20.1", "0.16.14",
 Process game = fabric.launch(options, "MyNickname");
 ```
 
-**OptiFine** — відфільтруйте preview-збірки та встановіть:
+**OptiFine** - відфільтруйте preview-збірки та встановіть:
 
 ```java
 var build = launcher.optiFineVersions("1.20.1").stream()
@@ -155,14 +155,14 @@ var build = launcher.optiFineVersions("1.20.1").stream()
 var optifine = launcher.installOptiFine(build, Path.of("instances", "optifine"));
 ```
 
-**Контент Modrinth** — встановлюється в `mods/`, `resourcepacks/`, `datapacks/`, `shaderpacks/` або `modpacks/`:
+**Контент Modrinth** - встановлюється в `mods/`, `resourcepacks/`, `datapacks/`, `shaderpacks/` або `modpacks/`:
 
 ```java
 List<Path> files = launcher.installModrinth("mod", "sodium", "1.20.1",
         Path.of("instances", "sodium"));
 ```
 
-**Обліковий запис Microsoft** — OAuth-вхід через браузер, потім онлайн-запуск:
+**Обліковий запис Microsoft** - OAuth-вхід через браузер, потім онлайн-запуск:
 
 ```java
 var account = launcher.loginMicrosoft("YOUR_CLIENT_ID", progress -> {
@@ -182,7 +182,7 @@ Process game = installation.launch(options, account);
 | Клас | Призначення |
 |---|---|
 | `MinecraftLauncher` | Точка входу: каталог версій, встановлення, лоадери, OptiFine, Modrinth, встановлення JDK і вхід через Microsoft |
-| `Installation` | Підготовлений ванільний/модовий клієнт у власній ігровій директорії — запуск офлайн з нікнеймом або онлайн з акаунтом Microsoft |
+| `Installation` | Підготовлений ванільний/модовий клієнт у власній ігровій директорії - запуск офлайн з нікнеймом або онлайн з акаунтом Microsoft |
 | `LaunchOptions` (+ `LaunchOptions.Resolution`) | Виконуваний файл Java, максимальний розмір купи (MiB), опційна роздільна здатність вікна, додаткові JVM-аргументи |
 | `VersionInfo` | ID версії, тип і потрібна мажорна версія Java (`javaMajorVersion()`) |
 | `VersionCatalog` | Каталог версій Mojang: `latestRelease()`, `latestSnapshot()`, `require(id)` |
@@ -192,7 +192,7 @@ Process game = installation.launch(options, account);
 | `MicrosoftAccount`, `MicrosoftLoginProgress` | Вхід MSA/Xbox (OAuth + PKCE), обмін токенів, збереження/завантаження/оновлення; етапи входу |
 | `InstallProgress` | Прогрес встановлення по файлах: `completed()`, `total()`, `file()`, `downloaded()` |
 
-Внутрішні класи — `ArtifactStore`, `Installer`, `LoaderCatalog`, `LoaderProfiles`, `Metadata`, `MavenArtifact`, `JdkCatalog`, `JdkInstaller`, `ModrinthCatalog`, `OptiFineCatalog`, `ThirdPartyInstaller` — всередині бібліотеки відповідають за завантаження, маніфести та сторонні інсталятори.
+Внутрішні класи - `ArtifactStore`, `Installer`, `LoaderCatalog`, `LoaderProfiles`, `Metadata`, `MavenArtifact`, `JdkCatalog`, `JdkInstaller`, `ModrinthCatalog`, `OptiFineCatalog`, `ThirdPartyInstaller` - всередині бібліотеки відповідають за завантаження, маніфести та сторонні інсталятори.
 
 ## Збірка
 
@@ -206,7 +206,7 @@ cd litemc
 
 ## Ліцензія
 
-LiteMC випускається під ліцензією Apache License 2.0 — див. [LICENSE](LICENSE).
+LiteMC випускається під ліцензією Apache License 2.0 - див. [LICENSE](LICENSE).
 
 <div align="center">
   <p>Підтримується з ☕ від <a href="https://github.com/kotykua">kotykua</a></p>
