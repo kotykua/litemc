@@ -49,6 +49,48 @@ final class LoaderCatalog {
                 Loader.LITELOADER, URI.create(LITELOADER));
     }
 
+    private static void addLiteVersion(Map<String, LiteVersion> versions, JsonObject stream) throws IOException {
+        if (stream == null || !stream.has("com.mumfrey:liteloader")) {
+            return;
+        }
+        var releases = stream.getAsJsonObject("com.mumfrey:liteloader");
+        if (releases.has("latest")) {
+            LiteVersion latest = Metadata.parse(releases.get("latest").toString(), LiteVersion.class, "LiteLoader release");
+            versions.put(required(latest.version(), "LiteLoader version"), latest);
+        }
+    }
+
+    private static void validateCached(String key, String text) throws IOException {
+        if (text.isBlank() || text.stripLeading().startsWith("<html")) {
+            throw new IOException("Corrupted loader metadata cache: " + key);
+        }
+        if (key.endsWith(".xml")) {
+            if (!text.contains("</metadata>")) {
+                throw new IOException("Truncated loader metadata cache: " + key);
+            }
+        } else {
+            Metadata.parse(text, JsonElement.class, "cached loader metadata " + key);
+        }
+    }
+
+    static String segment(String name) {
+        if (name == null || !VERSION.matcher(name).matches()) {
+            throw new IllegalArgumentException("Invalid version identifier: " + name);
+        }
+        return name;
+    }
+
+    static String directoryName(Loader loader) {
+        return loader.name().toLowerCase(Locale.ROOT);
+    }
+
+    private static String mavenDirectory(Loader loader, String minecraft) {
+        if (loader == Loader.FORGE) {
+            return "net/minecraftforge/forge";
+        }
+        return minecraft.equals("1.20.1") ? "net/neoforged/forge" : "net/neoforged/neoforge";
+    }
+
     List<String> versions(Loader loader, String minecraft) throws IOException, InterruptedException {
         segment(minecraft);
         return switch (loader) {
@@ -173,17 +215,6 @@ final class LoaderCatalog {
         return result;
     }
 
-    private static void addLiteVersion(Map<String, LiteVersion> versions, JsonObject stream) throws IOException {
-        if (stream == null || !stream.has("com.mumfrey:liteloader")) {
-            return;
-        }
-        var releases = stream.getAsJsonObject("com.mumfrey:liteloader");
-        if (releases.has("latest")) {
-            LiteVersion latest = Metadata.parse(releases.get("latest").toString(), LiteVersion.class, "LiteLoader release");
-            versions.put(required(latest.version(), "LiteLoader version"), latest);
-        }
-    }
-
     private String cachedOrRemote(String key, URI url, boolean refresh)
             throws IOException, InterruptedException {
         Path path = ArtifactStore.resolve(cache.resolve("metadata"), key);
@@ -193,7 +224,6 @@ final class LoaderCatalog {
                 validateCached(key, cached);
                 return cached;
             } catch (IOException corrupted) {
-                // Пошкоджений кеш (наприклад, після збою живлення) видаляється і завантажується знову.
                 Files.deleteIfExists(path);
             }
         }
@@ -219,30 +249,6 @@ final class LoaderCatalog {
         }
     }
 
-    private static void validateCached(String key, String text) throws IOException {
-        if (text.isBlank() || text.stripLeading().startsWith("<html")) {
-            throw new IOException("Corrupted loader metadata cache: " + key);
-        }
-        if (key.endsWith(".xml")) {
-            if (!text.contains("</metadata>")) {
-                throw new IOException("Truncated loader metadata cache: " + key);
-            }
-        } else {
-            Metadata.parse(text, JsonElement.class, "cached loader metadata " + key);
-        }
-    }
-
-    static String segment(String name) {
-        if (name == null || !VERSION.matcher(name).matches()) {
-            throw new IllegalArgumentException("Invalid version identifier: " + name);
-        }
-        return name;
-    }
-
-    static String directoryName(Loader loader) {
-        return loader.name().toLowerCase(Locale.ROOT);
-    }
-
     private URI endpoint(Loader loader) {
         URI endpoint = endpoints.get(loader);
         if (endpoint == null) {
@@ -251,17 +257,19 @@ final class LoaderCatalog {
         return endpoint;
     }
 
-    private static String mavenDirectory(Loader loader, String minecraft) {
-        if (loader == Loader.FORGE) {
-            return "net/minecraftforge/forge";
-        }
-        return minecraft.equals("1.20.1") ? "net/neoforged/forge" : "net/neoforged/neoforge";
+    private record LoaderEntry(LoaderRelease loader) {
     }
 
-    private record LoaderEntry(LoaderRelease loader) {}
-    private record LoaderRelease(String version) {}
-    private record LiteCatalog(Map<String, LiteGame> versions) {}
-    private record LiteGame(JsonObject artefacts, JsonObject snapshots) {}
+    private record LoaderRelease(String version) {
+    }
+
+    private record LiteCatalog(Map<String, LiteGame> versions) {
+    }
+
+    private record LiteGame(JsonObject artefacts, JsonObject snapshots) {
+    }
+
     private record LiteVersion(String version, String file, String md5, String stream, String tweakClass,
-                               List<Metadata.Library> libraries) {}
+                               List<Metadata.Library> libraries) {
+    }
 }

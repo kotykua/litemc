@@ -23,11 +23,6 @@ import static io.github.kotykua.litemc.Metadata.required;
 
 final class ThirdPartyInstaller {
     static final ReentrantLock LOCAL_INSTALL_LOCK = new ReentrantLock();
-
-    /**
-     * Timeout for installer processes; package-private so tests can shorten it instead of waiting
-     * minutes for an installer that never finishes.
-     */
     static volatile long INSTALLER_TIMEOUT_MILLIS = TimeUnit.MINUTES.toMillis(10);
 
     private final ArtifactStore store;
@@ -36,6 +31,71 @@ final class ThirdPartyInstaller {
     ThirdPartyInstaller(ArtifactStore store, Installer installer) {
         this.store = store;
         this.installer = installer;
+    }
+
+    static Path localJar(Path file) throws IOException {
+        Path jar = file.toAbsolutePath().normalize();
+        if (!Files.isRegularFile(jar) || !jar.getFileName().toString().toLowerCase(Locale.ROOT).endsWith(".jar")) {
+            throw new IOException("Installer JAR not found: " + jar);
+        }
+        return jar;
+    }
+
+    private static Path profilePath(Path root, String version) throws IOException {
+        return ArtifactStore.resolve(root.resolve("versions"), version + "/" + version + ".json");
+    }
+
+    private static void verifyGame(Metadata.Client vanilla, String expected) throws IOException {
+        if (!vanilla.id().equals(expected)) {
+            throw new IOException("Installer targets Minecraft " + expected + ", requested " + vanilla.id());
+        }
+    }
+
+    private static String readEntry(ZipFile zip, String name) throws IOException {
+        ZipEntry entry = required(zip.getEntry(name), name);
+        try (var input = zip.getInputStream(entry)) {
+            return new String(input.readAllBytes(), StandardCharsets.UTF_8);
+        }
+    }
+
+    private static String string(JsonObject object, String name) throws IOException {
+        return required(object.get(name), name).getAsString();
+    }
+
+    private static Path java() {
+        String executable = System.getProperty("os.name").startsWith("Windows") ? "java.exe" : "java";
+        return Path.of(System.getProperty("java.home"), "bin", executable).toAbsolutePath();
+    }
+
+    private static String optiFineClasspath(Path jar) throws IOException {
+        try {
+            Path litemc = Path.of(OptiFineMain.class.getProtectionDomain().getCodeSource().getLocation().toURI());
+            return litemc + File.pathSeparator + jar;
+        } catch (URISyntaxException | IllegalArgumentException failure) {
+            throw new IOException("Could not locate the LiteMC classes for the OptiFine installer", failure);
+        }
+    }
+
+    private static void run(Path root, List<String> command) throws IOException, InterruptedException {
+        Path log = root.resolve("installer.log");
+        Process process = new ProcessBuilder(command)
+                .directory(root.toFile())
+                .redirectErrorStream(true)
+                .redirectOutput(log.toFile())
+                .start();
+        try {
+            if (!process.waitFor(INSTALLER_TIMEOUT_MILLIS, TimeUnit.MILLISECONDS)) {
+                throw new IOException("Installer timed out. Log: " + log);
+            }
+            if (process.exitValue() != 0) {
+                throw new IOException("Installer exited with code " + process.exitValue() + ". Log: " + log);
+            }
+        } finally {
+            if (process.isAlive()) {
+                process.descendants().forEach(ProcessHandle::destroyForcibly);
+                process.destroyForcibly();
+            }
+        }
     }
 
     Metadata.Client forge(Path root, Path jar, Metadata.Client vanilla, boolean repair)
@@ -74,7 +134,7 @@ final class ThirdPartyInstaller {
     }
 
     private Metadata.Client oldForge(Path root, ZipFile archive, JsonObject install,
-                                    JsonObject version, Metadata.Client vanilla) throws IOException {
+                                     JsonObject version, Metadata.Client vanilla) throws IOException {
         verifyGame(vanilla, string(install, "minecraft"));
         String coordinate = string(install, "path");
         String path = MavenArtifact.parse(coordinate).path();
@@ -91,7 +151,6 @@ final class ThirdPartyInstaller {
             }
         }
         var client = Metadata.parse(version.toString(), Metadata.Client.class, "legacy Forge profile");
-        // The legacy installer bundles the universal artifact without a repository checksum.
         var libraries = new ArrayList<Metadata.Library>();
         for (Metadata.Library library : required(client.libraries(), "legacy Forge libraries")) {
             if (library.name().equals(coordinate)) {
@@ -147,14 +206,6 @@ final class ThirdPartyInstaller {
         }
     }
 
-    static Path localJar(Path file) throws IOException {
-        Path jar = file.toAbsolutePath().normalize();
-        if (!Files.isRegularFile(jar) || !jar.getFileName().toString().toLowerCase(Locale.ROOT).endsWith(".jar")) {
-            throw new IOException("Installer JAR not found: " + jar);
-        }
-        return jar;
-    }
-
     private void seed(Path root, Metadata.Client vanilla) throws IOException, InterruptedException {
         ArtifactStore.Download client = installer.clientJar(vanilla);
         store.ensure(client);
@@ -168,67 +219,10 @@ final class ThirdPartyInstaller {
         }
     }
 
-    private static Path profilePath(Path root, String version) throws IOException {
-        return ArtifactStore.resolve(root.resolve("versions"), version + "/" + version + ".json");
-    }
-
-    private static void verifyGame(Metadata.Client vanilla, String expected) throws IOException {
-        if (!vanilla.id().equals(expected)) {
-            throw new IOException("Installer targets Minecraft " + expected + ", requested " + vanilla.id());
-        }
-    }
-
-    private static String readEntry(ZipFile zip, String name) throws IOException {
-        ZipEntry entry = required(zip.getEntry(name), name);
-        try (var input = zip.getInputStream(entry)) {
-            return new String(input.readAllBytes(), StandardCharsets.UTF_8);
-        }
-    }
-
-    private static String string(JsonObject object, String name) throws IOException {
-        return required(object.get(name), name).getAsString();
-    }
-
-    private static Path java() {
-        String executable = System.getProperty("os.name").startsWith("Windows") ? "java.exe" : "java";
-        return Path.of(System.getProperty("java.home"), "bin", executable).toAbsolutePath();
-    }
-
-    private static String optiFineClasspath(Path jar) throws IOException {
-        try {
-            Path litemc = Path.of(OptiFineMain.class.getProtectionDomain().getCodeSource().getLocation().toURI());
-            return litemc + File.pathSeparator + jar;
-        } catch (URISyntaxException | IllegalArgumentException failure) {
-            throw new IOException("Could not locate the LiteMC classes for the OptiFine installer", failure);
-        }
-    }
-
     static final class OptiFineMain {
         public static void main(String[] arguments) throws ReflectiveOperationException {
             Class.forName("optifine.Installer").getMethod("doInstall", File.class)
                     .invoke(null, new File(arguments[0]));
-        }
-    }
-
-    private static void run(Path root, List<String> command) throws IOException, InterruptedException {
-        Path log = root.resolve("installer.log");
-        Process process = new ProcessBuilder(command)
-                .directory(root.toFile())
-                .redirectErrorStream(true)
-                .redirectOutput(log.toFile())
-                .start();
-        try {
-            if (!process.waitFor(INSTALLER_TIMEOUT_MILLIS, TimeUnit.MILLISECONDS)) {
-                throw new IOException("Installer timed out. Log: " + log);
-            }
-            if (process.exitValue() != 0) {
-                throw new IOException("Installer exited with code " + process.exitValue() + ". Log: " + log);
-            }
-        } finally {
-            if (process.isAlive()) {
-                process.descendants().forEach(ProcessHandle::destroyForcibly);
-                process.destroyForcibly();
-            }
         }
     }
 }
