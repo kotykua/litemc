@@ -24,9 +24,18 @@ import java.util.zip.ZipInputStream;
 
 import static io.github.kotykua.litemc.Metadata.required;
 
+/**
+ * A Minecraft installation: version metadata, the game directory, and the
+ * launch process arguments. After installation, the game can be started
+ * with {@link #launch(LaunchOptions, String)} or
+ * {@link #launch(LaunchOptions, MicrosoftAccount)}.
+ */
 public final class Installation {
+    /** Pattern for {@code ${name}} launch argument placeholders. */
     private static final Pattern PLACEHOLDER = Pattern.compile("\\$\\{([^}]+)}");
+    /** Nickname pattern: 1-16 printable ASCII characters without spaces. */
     private static final Pattern PLAYER_NAME = Pattern.compile("[!-~]{1,16}");
+    /** Offline access token value used for offline mode. */
     private static final String OFFLINE_ACCESS_TOKEN = "0";
 
     private final VersionInfo version;
@@ -34,6 +43,15 @@ public final class Installation {
     private final Platform platform;
     private final Layout layout;
 
+    /**
+     * Creates an installation from version metadata, platform info, and the
+     * directory layout of the installation.
+     *
+     * @param version the version metadata
+     * @param client the version metadata in structured form
+     * @param platform the platform the version runs on
+     * @param layout the directory layout of the installation
+     */
     Installation(VersionInfo version, Metadata.Client client, Platform platform, Layout layout) {
         this.version = version;
         this.client = client;
@@ -41,6 +59,13 @@ public final class Installation {
         this.layout = layout;
     }
 
+    /**
+     * Reads an argument element that must be a JSON string.
+     *
+     * @param element the argument element
+     * @return the argument string
+     * @throws IOException if the element is not a JSON string
+     */
     private static String stringArgument(JsonElement element) throws IOException {
         if (!element.isJsonPrimitive() || !element.getAsJsonPrimitive().isString()) {
             throw new IOException("Minecraft argument must be a string");
@@ -48,6 +73,15 @@ public final class Installation {
         return element.getAsString();
     }
 
+    /**
+     * Replaces the {@code ${name}} placeholders in the argument template
+     * with the given values.
+     *
+     * @param template the argument template
+     * @param values the values to substitute
+     * @return the expanded arguments
+     * @throws IOException if a placeholder has no value
+     */
     private static List<String> substitute(List<String> template, Map<String, String> values) throws IOException {
         List<String> result = new ArrayList<>(template.size());
         for (String argument : template) {
@@ -65,6 +99,14 @@ public final class Installation {
         return result;
     }
 
+    /**
+     * Extracts the native archives of the installation into the given
+     * natives directory, rejecting archive entries that escape it.
+     *
+     * @param archive the native archive to extract
+     * @param natives the target directory
+     * @throws IOException if extraction fails or an entry escapes the target
+     */
     private static void extract(NativeArchive archive, Path natives) throws IOException {
         Path normalizedNatives = natives.toAbsolutePath().normalize();
         try (var zip = new ZipInputStream(Files.newInputStream(archive.path()))) {
@@ -82,6 +124,12 @@ public final class Installation {
         }
     }
 
+    /**
+     * Deletes all files and directories under the root. Deletion failures
+     * are ignored.
+     *
+     * @param root the directory to clean
+     */
     private static void cleanDirectory(Path root) {
         try {
             Files.walkFileTree(root, new SimpleFileVisitor<>() {
@@ -104,14 +152,34 @@ public final class Installation {
         }
     }
 
+    /**
+     * The version this installation installs.
+     *
+     * @return the version metadata
+     */
     public VersionInfo version() {
         return version;
     }
 
+    /**
+     * The game directory of the installation.
+     *
+     * @return the game directory
+     */
     public Path gameDirectory() {
         return layout.gameDirectory();
     }
 
+    /**
+     * Launches the game with the given options, using the given player
+     * name to synthesize offline-mode launch variables.
+     *
+     * @param options the launch options
+     * @param playerName the player name for offline mode
+     * @return the started game process
+     * @throws IOException if the launch arguments cannot be built, the Java
+     *         executable is missing or too old, or the process cannot start
+     */
     public Process launch(LaunchOptions options, String playerName) throws IOException {
         Objects.requireNonNull(options, "options");
         if (!PLAYER_NAME.matcher(Objects.requireNonNull(playerName, "playerName")).matches()) {
@@ -120,11 +188,32 @@ public final class Installation {
         return launch(options, offlineArguments(options, playerName));
     }
 
+    /**
+     * Launches the game with the given options, using the given account
+     * to fill in the authentication launch variables.
+     *
+     * @param options the launch options
+     * @param account the Microsoft account whose session is used
+     * @return the started game process
+     * @throws IOException if the launch arguments cannot be built, the Java
+     *         executable is missing or too old, or the process cannot start
+     */
     public Process launch(LaunchOptions options, MicrosoftAccount account) throws IOException {
         Objects.requireNonNull(options, "options");
         return launch(options, microsoftArguments(options, Objects.requireNonNull(account, "account")));
     }
 
+    /**
+     * Builds and starts the game process from the given launch variables.
+     * Native archives are extracted into a temporary natives directory,
+     * which is used as the java.library.path and cleaned up when the process exits.
+     *
+     * @param options the launch options
+     * @param variables the launch variables (argument values, classpath, etc.)
+     * @return the started game process
+     * @throws IOException if the arguments cannot be built, the Java
+     *         executable is missing or too old, or the process cannot start
+     */
     private Process launch(LaunchOptions options, Map<String, String> variables) throws IOException {
         if (!Files.isRegularFile(options.javaExecutable()) || !Files.isExecutable(options.javaExecutable())) {
             throw new IOException("Java executable is missing or cannot run: " + options.javaExecutable());
@@ -162,6 +251,12 @@ public final class Installation {
         }
     }
 
+    /**
+     * Ensures the Java executable of the version is new enough.
+     *
+     * @param javaExecutable the Java executable
+     * @throws IOException if the executable is missing or too old
+     */
     private void requireJava(Path javaExecutable) throws IOException {
         int actual = JavaVersion.majorVersion(javaExecutable);
         if (actual < version.javaMajorVersion()) {
@@ -170,6 +265,17 @@ public final class Installation {
         }
     }
 
+    /**
+     * Builds the game command line from the launch options, variable values,
+     * and the natives directory. Handles both the modern structured
+     * arguments and the legacy space-separated ones.
+     *
+     * @param options the launch options
+     * @param variables the launch variables
+     * @param natives the natives directory
+     * @return the command line arguments
+     * @throws IOException if the arguments cannot be resolved
+     */
     private List<String> command(LaunchOptions options, Map<String, String> variables, Path natives) throws IOException {
         Map<String, Boolean> features = Map.of("has_custom_resolution", options.resolution() != null);
 
@@ -210,6 +316,14 @@ public final class Installation {
         return List.copyOf(command);
     }
 
+    /**
+     * Builds the launch variables for offline mode: the offline player UUID
+     * and standard offline launch values.
+     *
+     * @param options the launch options
+     * @param playerName the player name
+     * @return the launch variables
+     */
     private Map<String, String> offlineArguments(LaunchOptions options, String playerName) {
         var uuid = UUID.nameUUIDFromBytes(("OfflinePlayer:" + playerName).getBytes(StandardCharsets.UTF_8));
         String profileId = uuid.toString().replace("-", "");
@@ -225,6 +339,13 @@ public final class Installation {
         return values;
     }
 
+    /**
+     * Builds the launch variables for Microsoft account mode.
+     *
+     * @param options the launch options
+     * @param account the Microsoft account
+     * @return the launch variables
+     */
     private Map<String, String> microsoftArguments(LaunchOptions options, MicrosoftAccount account) {
         String uuid = account.uuid().replace("-", "");
         Map<String, String> values = sharedArguments(options);
@@ -239,6 +360,12 @@ public final class Installation {
         return values;
     }
 
+    /**
+     * Builds the shared launch variables common to all authentication modes.
+     *
+     * @param options the launch options
+     * @return the launch variables
+     */
     private Map<String, String> sharedArguments(LaunchOptions options) {
         Map<String, String> values = new HashMap<>();
         values.put("version_name", version.id());
@@ -259,6 +386,16 @@ public final class Installation {
         return values;
     }
 
+    /**
+     * Resolves structured argument elements, applying platform rule
+     * filtering and then substituting the launch variables.
+     *
+     * @param arguments the argument elements
+     * @param features feature flags to evaluate
+     * @param variables the launch variables for placeholder substitution
+     * @return the resolved argument strings
+     * @throws IOException if an argument is invalid
+     */
     private List<String> resolve(List<JsonElement> arguments, Map<String, Boolean> features, Map<String, String> variables)
             throws IOException {
         List<String> selected = new ArrayList<>();
@@ -286,9 +423,28 @@ public final class Installation {
         return substitute(selected, variables);
     }
 
+    /**
+     * A native archive of the installation: the archive path and the entry
+     * path prefixes to exclude.
+     *
+     * @param path the archive file path
+     * @param excluded archive entry path prefixes to exclude
+     */
     record NativeArchive(Path path, List<String> excluded) {
     }
 
+    /**
+     * The directory layout of an installation.
+     *
+     * @param gameDirectory the game directory
+     * @param libraries the libraries directory
+     * @param assets the assets directory
+     * @param gameAssets the game assets directory
+     * @param nativesRoot the natives root directory
+     * @param loggingFile the log configuration file, or null
+     * @param classpath the classpath entries
+     * @param natives the native archives
+     */
     record Layout(Path gameDirectory, Path libraries, Path assets, Path gameAssets, Path nativesRoot,
                   Path loggingFile, List<Path> classpath, List<NativeArchive> natives) {
     }
