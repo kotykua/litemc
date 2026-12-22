@@ -24,6 +24,19 @@ record Platform(String name, String version, String architecture) {
         return new Platform(name, System.getProperty("os.version"), System.getProperty("os.arch"));
     }
 
+    private static boolean matchesPattern(String pattern, String actual) throws IOException {
+        try {
+            return pattern == null || Pattern.compile(pattern).matcher(actual).matches();
+        } catch (PatternSyntaxException exception) {
+            throw new IOException("Invalid Minecraft platform rule: " + pattern, exception);
+        }
+    }
+
+    private static boolean matchesFeatures(Map<String, Boolean> expected, Map<String, Boolean> actual) {
+        return expected == null || expected.entrySet().stream().allMatch(entry ->
+                actual.getOrDefault(entry.getKey(), false).equals(entry.getValue()));
+    }
+
     String bits() {
         return architecture.contains("64") ? "64" : "32";
     }
@@ -49,18 +62,5 @@ record Platform(String name, String version, String architecture) {
         return os == null || ((os.name() == null || os.name().equals(name))
                 && matchesPattern(os.version(), version)
                 && matchesPattern(os.arch(), architecture));
-    }
-
-    private static boolean matchesPattern(String pattern, String actual) throws IOException {
-        try {
-            return pattern == null || Pattern.compile(pattern).matcher(actual).matches();
-        } catch (PatternSyntaxException exception) {
-            throw new IOException("Invalid Minecraft platform rule: " + pattern, exception);
-        }
-    }
-
-    private static boolean matchesFeatures(Map<String, Boolean> expected, Map<String, Boolean> actual) {
-        return expected == null || expected.entrySet().stream().allMatch(entry ->
-                actual.getOrDefault(entry.getKey(), false).equals(entry.getValue()));
     }
 }

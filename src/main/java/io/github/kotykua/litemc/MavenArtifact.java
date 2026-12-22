@@ -24,6 +24,10 @@ record MavenArtifact(String group, String artifact, String version, String class
         return new MavenArtifact(parts[0], parts[1], parts[2], parts.length == 4 ? parts[3] : "", extension);
     }
 
+    private static boolean validPart(String part) {
+        return PART.matcher(part).matches() && !part.equals(".") && !part.equals("..");
+    }
+
     String path() {
         String suffix = classifier.isEmpty() ? "" : "-" + classifier;
         return group.replace('.', '/') + "/" + artifact + "/" + version + "/"
@@ -32,9 +36,5 @@ record MavenArtifact(String group, String artifact, String version, String class
 
     String key() {
         return group + ":" + artifact + ":" + classifier + "@" + extension;
-    }
-
-    private static boolean validPart(String part) {
-        return PART.matcher(part).matches() && !part.equals(".") && !part.equals("..");
     }
 }

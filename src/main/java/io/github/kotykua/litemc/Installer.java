@@ -31,6 +31,54 @@ final class Installer {
         this.platform = platform;
     }
 
+    private static ArtifactStore.Download download(Path target, Metadata.FileEntry file) throws IOException {
+        return ArtifactStore.download(target, file.url(), file.sha1(), file.size());
+    }
+
+    private static Path addLibrary(Map<Path, ArtifactStore.Download> downloads, Path libraries, Metadata.FileEntry file)
+            throws IOException {
+        Path target = ArtifactStore.resolve(libraries, file.path());
+        if (file.url() == null || file.url().isBlank()) {
+            var local = new ArtifactStore.Download(target, null, file.sha1(), file.size());
+            if (!ArtifactStore.matches(target, local)) {
+                throw new MissingInstallerOutput(target);
+            }
+        } else {
+            add(downloads, download(target, file));
+        }
+        return target;
+    }
+
+    private static Path addMavenLibrary(Map<Path, ArtifactStore.Download> downloads, Path libraries,
+                                        Metadata.Library library) throws IOException {
+        MavenArtifact coordinate = MavenArtifact.parse(library.name());
+        String path = coordinate.path();
+        Path target = ArtifactStore.resolve(libraries, path);
+        String repository = library.url();
+        if (repository == null) {
+            if (Files.isRegularFile(target)) {
+                return target;
+            }
+            if ("optifine".equalsIgnoreCase(coordinate.group())) {
+                throw new MissingInstallerOutput(target);
+            }
+            repository = "https://libraries.minecraft.net/";
+        }
+        if (!repository.endsWith("/")) {
+            repository += "/";
+        }
+        String url = repository + path;
+        add(downloads, ArtifactStore.artifact(target, url, library.sha1(), library.size()));
+        return target;
+    }
+
+    private static void add(Map<Path, ArtifactStore.Download> downloads, ArtifactStore.Download file) throws IOException {
+        ArtifactStore.Download previous = downloads.putIfAbsent(file.target(), file);
+        if (previous != null && !previous.equals(file)) {
+            throw new IOException("Conflicting metadata for " + file.target());
+        }
+    }
+
     VersionInfo info(Metadata.Client client) throws IOException {
         int java = client.javaVersion() == null ? 8 : client.javaVersion().majorVersion();
         if (java < 1) {
@@ -81,7 +129,6 @@ final class Installer {
         Path runtimeJar = clientJar.target();
         if (!libraries.equals(cache.resolve("libraries"))) {
             String id = client.id();
-            // Forge's bootstrap filters the original client by the installed profile's JAR name.
             runtimeJar = ArtifactStore.resolve(libraries.getParent().resolve("versions"), id + "/" + id + ".jar");
         }
         add(downloads, clientJar);
@@ -146,54 +193,6 @@ final class Installer {
         return download(target, file);
     }
 
-    private static ArtifactStore.Download download(Path target, Metadata.FileEntry file) throws IOException {
-        return ArtifactStore.download(target, file.url(), file.sha1(), file.size());
-    }
-
-    private static Path addLibrary(Map<Path, ArtifactStore.Download> downloads, Path libraries, Metadata.FileEntry file)
-            throws IOException {
-        Path target = ArtifactStore.resolve(libraries, file.path());
-        if (file.url() == null || file.url().isBlank()) {
-            var local = new ArtifactStore.Download(target, null, file.sha1(), file.size());
-            if (!ArtifactStore.matches(target, local)) {
-                throw new MissingInstallerOutput(target);
-            }
-        } else {
-            add(downloads, download(target, file));
-        }
-        return target;
-    }
-
-    private static Path addMavenLibrary(Map<Path, ArtifactStore.Download> downloads, Path libraries,
-                                        Metadata.Library library) throws IOException {
-        MavenArtifact coordinate = MavenArtifact.parse(library.name());
-        String path = coordinate.path();
-        Path target = ArtifactStore.resolve(libraries, path);
-        String repository = library.url();
-        if (repository == null) {
-            if (Files.isRegularFile(target)) {
-                return target;
-            }
-            if ("optifine".equalsIgnoreCase(coordinate.group())) {
-                throw new MissingInstallerOutput(target);
-            }
-            repository = "https://libraries.minecraft.net/";
-        }
-        if (!repository.endsWith("/")) {
-            repository += "/";
-        }
-        String url = repository + path;
-        add(downloads, ArtifactStore.artifact(target, url, library.sha1(), library.size()));
-        return target;
-    }
-
-    private static void add(Map<Path, ArtifactStore.Download> downloads, ArtifactStore.Download file) throws IOException {
-        ArtifactStore.Download previous = downloads.putIfAbsent(file.target(), file);
-        if (previous != null && !previous.equals(file)) {
-            throw new IOException("Conflicting metadata for " + file.target());
-        }
-    }
-
     private void fetchAll(Iterable<ArtifactStore.Download> downloads, int total, Consumer<InstallProgress> listener)
             throws IOException, InterruptedException {
         var executor = Executors.newFixedThreadPool(PARALLEL_DOWNLOADS);
@@ -217,8 +216,11 @@ final class Installer {
         }
     }
 
-    private record FetchResult(Path path, boolean downloaded) {}
-    private record AssetMirror(ArtifactStore.Download download, Path target) {}
+    private record FetchResult(Path path, boolean downloaded) {
+    }
+
+    private record AssetMirror(ArtifactStore.Download download, Path target) {
+    }
 
     static final class MissingInstallerOutput extends IOException {
         MissingInstallerOutput(Path file) {

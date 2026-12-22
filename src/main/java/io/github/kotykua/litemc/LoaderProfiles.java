@@ -12,7 +12,8 @@ import java.util.Map;
 import java.util.Objects;
 
 final class LoaderProfiles {
-    private LoaderProfiles() {}
+    private LoaderProfiles() {
+    }
 
     static Metadata.Client merge(Metadata.Client vanilla, Metadata.Client loader, Platform platform) throws IOException {
         if (!vanilla.id().equals(loader.inheritsFrom())) {

@@ -8,7 +8,6 @@ import java.net.URI;
 import java.util.List;
 import java.util.Objects;
 
-/** Resolves Eclipse Temurin JDK download assets from the Adoptium API. */
 final class JdkCatalog {
     static final String ADOPTIUM_LATEST = "https://api.adoptium.net/v3/assets/latest/";
     private static final Gson GSON = new Gson();
@@ -25,7 +24,33 @@ final class JdkCatalog {
         this.adoptiumApi = Objects.requireNonNull(adoptiumApi, "adoptiumApi");
     }
 
-    /** Returns the Temurin JDK artifact matching the platform, for the given major version (e.g. 17). */
+    private static boolean isPlatformFile(String filename, String os, String architecture) {
+        String osToken = switch (os) {
+            case "linux" -> "_linux_";
+            case "mac" -> "_mac_";
+            case "windows" -> "_windows_";
+            default -> null;
+        };
+        String archToken = switch (architecture) {
+            case "x64" -> "_x64_";
+            case "x32" -> "_x32_";
+            case "aarch64" -> "_aarch64_";
+            default -> null;
+        };
+        return osToken != null && archToken != null
+                && filename.contains(osToken) && filename.contains(archToken) && filename.contains("_hotspot_");
+    }
+
+    static String extractSha256(String checksum) {
+        if (checksum == null) {
+            return null;
+        }
+        if (checksum.startsWith("sha256:")) {
+            return checksum.substring("sha256:".length());
+        }
+        return checksum;
+    }
+
     JdkAsset latest(int majorVersion, Platform platform) throws IOException, InterruptedException {
         String os = switch (platform.name()) {
             case "linux" -> "linux";
@@ -67,38 +92,14 @@ final class JdkCatalog {
         throw new IOException("No Temurin JDK archive found for major version " + majorVersion + " on " + os);
     }
 
-    private static boolean isPlatformFile(String filename, String os, String architecture) {
-        String osToken = switch (os) {
-            case "linux" -> "_linux_";
-            case "mac" -> "_mac_";
-            case "windows" -> "_windows_";
-            default -> null;
-        };
-        String archToken = switch (architecture) {
-            case "x64" -> "_x64_";
-            case "x32" -> "_x32_";
-            case "aarch64" -> "_aarch64_";
-            default -> null;
-        };
-        return osToken != null && archToken != null
-                && filename.contains(osToken) && filename.contains(archToken) && filename.contains("_hotspot_");
+    record JdkRelease(@SerializedName("version") String version, @SerializedName("files") List<JdkFile> files) {
     }
-
-    static String extractSha256(String checksum) {
-        if (checksum == null) {
-            return null;
-        }
-        if (checksum.startsWith("sha256:")) {
-            return checksum.substring("sha256:".length());
-        }
-        return checksum;
-    }
-
-    record JdkRelease(@SerializedName("version") String version, @SerializedName("files") List<JdkFile> files) {}
 
     record JdkFile(@SerializedName("filename") String filename,
                    @SerializedName("download_url") String downloadUrl,
-                   @SerializedName("checksum") String checksum) {}
+                   @SerializedName("checksum") String checksum) {
+    }
 
-    record JdkAsset(String version, String filename, String downloadUrl, String sha256) {}
+    record JdkAsset(String version, String filename, String downloadUrl, String sha256) {
+    }
 }
