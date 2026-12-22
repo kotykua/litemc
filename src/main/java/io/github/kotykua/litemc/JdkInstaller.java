@@ -13,23 +13,48 @@ import java.util.concurrent.TimeUnit;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 
+/**
+ * Downloads and extracts Eclipse Temurin JDK archives into the cache directory.
+ */
 final class JdkInstaller {
+    /** The directory (inside the cache) where JDKs are installed. */
     private static final String JDK_ROOT = "jdks";
 
     private final Path cacheDirectory;
     private final ArtifactStore store;
     private final ProcessRunner processRunner;
 
+    /**
+     * Creates an installer that starts external processes directly.
+     *
+     * @param cacheDirectory the cache directory
+     * @param store the artifact store used for downloads
+     */
     JdkInstaller(Path cacheDirectory, ArtifactStore store) {
         this(cacheDirectory, store, command -> new ProcessBuilder(command).start());
     }
 
+    /**
+     * Creates an installer that starts external processes through the given runner.
+     *
+     * @param cacheDirectory the cache directory
+     * @param store the artifact store used for downloads
+     * @param processRunner the process runner (injectable for tests)
+     */
     JdkInstaller(Path cacheDirectory, ArtifactStore store, ProcessRunner processRunner) {
         this.cacheDirectory = Objects.requireNonNull(cacheDirectory, "cacheDirectory").toAbsolutePath().normalize();
         this.store = Objects.requireNonNull(store, "store");
         this.processRunner = Objects.requireNonNull(processRunner, "processRunner");
     }
 
+    /**
+     * Extracts a JDK ZIP archive, dropping the top-level directory of each entry
+     * so that the JDK contents end up directly in the target directory.
+     *
+     * @param archive the ZIP archive
+     * @param target the JDK home directory
+     * @throws IOException if an entry escapes the target directory or extraction fails
+     */
     private static void extractZip(Path archive, Path target) throws IOException {
         Files.createDirectories(target);
         Path base = target.toRealPath();
@@ -60,6 +85,15 @@ final class JdkInstaller {
         }
     }
 
+    /**
+     * Installs the given JDK asset and returns the JDK home directory.
+     * Nothing is downloaded when a marker file shows the JDK is already installed.
+     * A partially extracted installation is removed before the failure is reported.
+     *
+     * @param asset the JDK asset to install
+     * @return the JDK home directory
+     * @throws IOException if the download or extraction fails
+     */
     Path install(JdkCatalog.JdkAsset asset) throws IOException, InterruptedException {
         Objects.requireNonNull(asset, "asset");
         Path versionDir = ArtifactStore.resolve(cacheDirectory.resolve(JDK_ROOT), "temurin-" + asset.version());
@@ -103,6 +137,14 @@ final class JdkInstaller {
         return jdkHome;
     }
 
+    /**
+     * Extracts a JDK archive: ZIP archives in Java, {@code .tar.gz} archives
+     * through the external {@code tar} utility.
+     *
+     * @param archive the archive to extract
+     * @param target the JDK home directory
+     * @throws IOException if extraction fails or {@code tar} is unavailable
+     */
     private void extract(Path archive, Path target) throws IOException, InterruptedException {
         String name = archive.getFileName().toString();
         if (name.endsWith(".zip")) {
@@ -127,6 +169,11 @@ final class JdkInstaller {
         }
     }
 
+    /**
+     * Checks whether the external {@code tar} utility is available.
+     *
+     * @return true if tar runs successfully
+     */
     private boolean tarAvailable() {
         try {
             Process probe = processRunner.start(List.of("tar", "--version"));
@@ -136,6 +183,9 @@ final class JdkInstaller {
         }
     }
 
+    /**
+     * Starts an external process.
+     */
     @FunctionalInterface
     interface ProcessRunner {
         Process start(List<String> command) throws IOException;

@@ -21,18 +21,37 @@ import java.util.zip.ZipFile;
 
 import static io.github.kotykua.litemc.Metadata.required;
 
+/**
+ * Runs third-party installers (Forge, OptiFine) that package their own
+ * profile JSONs, then reads back the produced profiles.
+ */
 final class ThirdPartyInstaller {
+    /** Guards against concurrent third-party installations in the same root. */
     static final ReentrantLock LOCAL_INSTALL_LOCK = new ReentrantLock();
+    /** Timeout for third-party installer processes. */
     static volatile long INSTALLER_TIMEOUT_MILLIS = TimeUnit.MINUTES.toMillis(10);
 
     private final ArtifactStore store;
     private final Installer installer;
 
+    /**
+     * Creates an installer wrapper.
+     *
+     * @param store the artifact store used for client jar downloads
+     * @param installer the installer used to seed the vanilla client jar
+     */
     ThirdPartyInstaller(ArtifactStore store, Installer installer) {
         this.store = store;
         this.installer = installer;
     }
 
+    /**
+     * Checks that a path points to an existing installer jar.
+     *
+     * @param file the path
+     * @return the normalized path to the jar
+     * @throws IOException if the path is not a jar file
+     */
     static Path localJar(Path file) throws IOException {
         Path jar = file.toAbsolutePath().normalize();
         if (!Files.isRegularFile(jar) || !jar.getFileName().toString().toLowerCase(Locale.ROOT).endsWith(".jar")) {
@@ -41,16 +60,39 @@ final class ThirdPartyInstaller {
         return jar;
     }
 
+    /**
+     * Returns the path of a version profile JSON inside an installer root.
+     *
+     * @param root the installer root
+     * @param version the version ID
+     * @return the profile path
+     * @throws IOException if the path is invalid
+     */
     private static Path profilePath(Path root, String version) throws IOException {
         return ArtifactStore.resolve(root.resolve("versions"), version + "/" + version + ".json");
     }
 
+    /**
+     * Verifies that an installer profile targets the expected vanilla version.
+     *
+     * @param vanilla the expected vanilla metadata
+     * @param expected the version the installer reports itself as targeting
+     * @throws IOException if the versions mismatch
+     */
     private static void verifyGame(Metadata.Client vanilla, String expected) throws IOException {
         if (!vanilla.id().equals(expected)) {
             throw new IOException("Installer targets Minecraft " + expected + ", requested " + vanilla.id());
         }
     }
 
+    /**
+     * Reads a text entry from a zip archive.
+     *
+     * @param zip the archive
+     * @param name the entry name
+     * @return the entry contents as UTF-8 text
+     * @throws IOException if the entry is missing or cannot be read
+     */
     private static String readEntry(ZipFile zip, String name) throws IOException {
         ZipEntry entry = required(zip.getEntry(name), name);
         try (var input = zip.getInputStream(entry)) {
@@ -58,15 +100,36 @@ final class ThirdPartyInstaller {
         }
     }
 
+    /**
+     * Reads a string field from a JSON object.
+     *
+     * @param object the object
+     * @param name the field name
+     * @return the string value
+     * @throws IOException if the field is missing or not a string
+     */
     private static String string(JsonObject object, String name) throws IOException {
         return required(object.get(name), name).getAsString();
     }
 
+    /**
+     * Returns the java executable next to the running JVM.
+     *
+     * @return the java executable path
+     */
     private static Path java() {
         String executable = System.getProperty("os.name").startsWith("Windows") ? "java.exe" : "java";
         return Path.of(System.getProperty("java.home"), "bin", executable).toAbsolutePath();
     }
 
+    /**
+     * Builds the classpath for running the OptiFine installer class: the
+     * LiteMC classes plus the installer jar.
+     *
+     * @param jar the OptiFine installer jar
+     * @return the classpath string
+     * @throws IOException if the LiteMC classes cannot be located
+     */
     private static String optiFineClasspath(Path jar) throws IOException {
         try {
             Path litemc = Path.of(OptiFineMain.class.getProtectionDomain().getCodeSource().getLocation().toURI());
@@ -76,6 +139,15 @@ final class ThirdPartyInstaller {
         }
     }
 
+    /**
+     * Runs an installer process in the given root, logging output to
+     * installer.log in that root, and waiting up to the installer timeout.
+     *
+     * @param root the installer root
+     * @param command the command to run
+     * @throws IOException if the process fails, times out, or exits non-zero
+     * @throws InterruptedException if the thread is interrupted
+     */
     private static void run(Path root, List<String> command) throws IOException, InterruptedException {
         Path log = root.resolve("installer.log");
         Process process = new ProcessBuilder(command)
@@ -98,6 +170,21 @@ final class ThirdPartyInstaller {
         }
     }
 
+    /**
+     * Runs the Forge installer for the given vanilla version and returns
+     * the produced profile. Old-style installers (with a bundled install
+     * profile JSON) are handled by {@link #oldForge}. The installation
+     * directory is reused when it already contains a finished profile,
+     * otherwise the client jar is seeded and the installer jar is run.
+     *
+     * @param root the installer root
+     * @param jar the Forge installer jar
+     * @param vanilla the vanilla metadata being installed
+     * @param repair whether to re-run even if already installed
+     * @return the Forge profile metadata
+     * @throws IOException if the installation fails
+     * @throws InterruptedException if the thread is interrupted
+     */
     Metadata.Client forge(Path root, Path jar, Metadata.Client vanilla, boolean repair)
             throws IOException, InterruptedException {
         LOCAL_INSTALL_LOCK.lockInterruptibly();
@@ -133,6 +220,18 @@ final class ThirdPartyInstaller {
         }
     }
 
+    /**
+     * Handles old-style Forge installers that bundle their own jar and
+     * install profile inside the installer archive.
+     *
+     * @param root the installer root
+     * @param archive the installer archive
+     * @param install the parsed install JSON object
+     * @param version the parsed version JSON object
+     * @param vanilla the vanilla metadata being installed
+     * @return the Forge profile metadata
+     * @throws IOException if reading or parsing fails
+     */
     private Metadata.Client oldForge(Path root, ZipFile archive, JsonObject install,
                                      JsonObject version, Metadata.Client vanilla) throws IOException {
         verifyGame(vanilla, string(install, "minecraft"));
@@ -166,6 +265,21 @@ final class ThirdPartyInstaller {
                 client.inheritsFrom());
     }
 
+    /**
+     * Runs the OptiFine installer class for the given vanilla version and
+     * returns the produced profile. The installation directory is reused
+     * when it already contains a finished profile, otherwise the client
+     * jar is seeded and the OptiFine main class is run with the installer
+     * jar on the classpath.
+     *
+     * @param root the installer root
+     * @param jar the OptiFine installer jar
+     * @param vanilla the vanilla metadata being installed
+     * @param repair whether to re-run even if already installed
+     * @return the OptiFine profile metadata
+     * @throws IOException if the installation fails
+     * @throws InterruptedException if the thread is interrupted
+     */
     Metadata.Client optiFine(Path root, Path jar, Metadata.Client vanilla, boolean repair)
             throws IOException, InterruptedException {
         LOCAL_INSTALL_LOCK.lockInterruptibly();
@@ -206,6 +320,15 @@ final class ThirdPartyInstaller {
         }
     }
 
+    /**
+     * Seeds an installer root with the vanilla client jar and version JSON
+     * required before running a third-party installer.
+     *
+     * @param root the installer root
+     * @param vanilla the vanilla metadata
+     * @throws IOException if the client jar cannot be downloaded or copied
+     * @throws InterruptedException if the thread is interrupted
+     */
     private void seed(Path root, Metadata.Client vanilla) throws IOException, InterruptedException {
         ArtifactStore.Download client = installer.clientJar(vanilla);
         store.ensure(client);
@@ -219,6 +342,9 @@ final class ThirdPartyInstaller {
         }
     }
 
+    /**
+     * Reflectively runs the OptiFine installer main class for a directory.
+     */
     static final class OptiFineMain {
         public static void main(String[] arguments) throws ReflectiveOperationException {
             Class.forName("optifine.Installer").getMethod("doInstall", File.class)

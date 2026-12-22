@@ -16,7 +16,12 @@ import java.util.function.Consumer;
 
 import static io.github.kotykua.litemc.Metadata.required;
 
+/**
+ * Downloads the files of a Minecraft version (libraries, client JAR,
+ * assets, logging config, natives) into the cache and game directories.
+ */
 final class Installer {
+    /** How many downloads run in parallel. */
     private static final int PARALLEL_DOWNLOADS = 16;
 
     private final Path cache;
@@ -24,6 +29,14 @@ final class Installer {
     private final URI assetsUri;
     private final Platform platform;
 
+    /**
+     * Creates an installer.
+     *
+     * @param cache the cache directory holding libraries and assets
+     * @param store the artifact store used for downloads
+     * @param assetsUri the base URI of Minecraft asset objects
+     * @param platform the platform to use when filtering libraries
+     */
     Installer(Path cache, ArtifactStore store, URI assetsUri, Platform platform) {
         this.cache = cache;
         this.store = store;
@@ -31,10 +44,28 @@ final class Installer {
         this.platform = platform;
     }
 
+    /**
+     * Describes a download from a version metadata file entry.
+     *
+     * @param target where to store the file
+     * @param file the metadata file entry
+     * @return the download description
+     * @throws IOException if the file entry is invalid
+     */
     private static ArtifactStore.Download download(Path target, Metadata.FileEntry file) throws IOException {
         return ArtifactStore.download(target, file.url(), file.sha1(), file.size());
     }
 
+    /**
+     * Adds a library download to the set of downloads. Libraries without a
+     * URL must already exist locally with a matching checksum.
+     *
+     * @param downloads the set of downloads being collected
+     * @param libraries the libraries directory
+     * @param file the library file entry
+     * @return the resolved path of the library
+     * @throws IOException if a local-only library does not match
+     */
     private static Path addLibrary(Map<Path, ArtifactStore.Download> downloads, Path libraries, Metadata.FileEntry file)
             throws IOException {
         Path target = ArtifactStore.resolve(libraries, file.path());
@@ -49,6 +80,15 @@ final class Installer {
         return target;
     }
 
+    /**
+     * Adds a Maven library download to the set of downloads.
+     *
+     * @param downloads the set of downloads being collected
+     * @param libraries the libraries directory
+     * @param library the library metadata
+     * @return the resolved path of the library
+     * @throws IOException if the coordinate is invalid
+     */
     private static Path addMavenLibrary(Map<Path, ArtifactStore.Download> downloads, Path libraries,
                                         Metadata.Library library) throws IOException {
         MavenArtifact coordinate = MavenArtifact.parse(library.name());
@@ -72,6 +112,14 @@ final class Installer {
         return target;
     }
 
+    /**
+     * Registers a download, checking for conflicting metadata for the same
+     * target path.
+     *
+     * @param downloads the set of downloads being collected
+     * @param file the download to register
+     * @throws IOException if metadata conflicts with a previously registered download
+     */
     private static void add(Map<Path, ArtifactStore.Download> downloads, ArtifactStore.Download file) throws IOException {
         ArtifactStore.Download previous = downloads.putIfAbsent(file.target(), file);
         if (previous != null && !previous.equals(file)) {
@@ -79,6 +127,13 @@ final class Installer {
         }
     }
 
+    /**
+     * Computes the version info for a client metadata object.
+     *
+     * @param client the client metadata
+     * @return the version info
+     * @throws IOException if the version type or Java version is invalid
+     */
     VersionInfo info(Metadata.Client client) throws IOException {
         int java = client.javaVersion() == null ? 8 : client.javaVersion().majorVersion();
         if (java < 1) {
@@ -87,11 +142,35 @@ final class Installer {
         return new VersionInfo(client.id(), required(client.type(), "version type"), java);
     }
 
+    /**
+     * Installs a client version into its game directory.
+     *
+     * @param client the client metadata
+     * @param gameDirectory the game directory to install into
+     * @param listener notified with progress for each processed file
+     * @return the resulting installation
+     * @throws IOException if an installation step fails
+     * @throws InterruptedException if the thread is interrupted
+     */
     Installation install(Metadata.Client client, Path gameDirectory, Consumer<InstallProgress> listener)
             throws IOException, InterruptedException {
         return install(client, client, cache.resolve("libraries"), gameDirectory, listener);
     }
 
+    /**
+     * Installs a client version into its game directory, using the given
+     * vanilla metadata for the client JAR download and the given libraries
+     * directory.
+     *
+     * @param client the client metadata (possibly merged with loader info)
+     * @param vanilla the vanilla metadata (source of the client JAR download)
+     * @param libraries the libraries directory
+     * @param gameDirectory the game directory to install into
+     * @param listener notified with progress for each processed file
+     * @return the resulting installation
+     * @throws IOException if an installation step fails
+     * @throws InterruptedException if the thread is interrupted
+     */
     Installation install(Metadata.Client client, Metadata.Client vanilla, Path libraries,
                          Path gameDirectory, Consumer<InstallProgress> listener)
             throws IOException, InterruptedException {
@@ -186,6 +265,13 @@ final class Installer {
         return new Installation(info, client, platform, layout);
     }
 
+    /**
+     * Describes the download of the client JAR of a version.
+     *
+     * @param client the client metadata
+     * @return the client JAR download
+     * @throws IOException if the client download entry is missing
+     */
     ArtifactStore.Download clientJar(Metadata.Client client) throws IOException {
         String id = client.id();
         Path target = ArtifactStore.resolve(cache.resolve("versions"), id + "/" + id + ".jar");
@@ -193,6 +279,17 @@ final class Installer {
         return download(target, file);
     }
 
+    /**
+     * Runs all downloads in parallel, reporting progress to the listener as
+     * each one completes. Verifies each download as a Maven artifact with
+     * an optional trusted SHA-1 sidecar.
+     *
+     * @param downloads the downloads to run
+     * @param total the total number of downloads (for progress reporting)
+     * @param listener notified with progress for each processed file
+     * @throws IOException if a download fails
+     * @throws InterruptedException if the thread is interrupted
+     */
     private void fetchAll(Iterable<ArtifactStore.Download> downloads, int total, Consumer<InstallProgress> listener)
             throws IOException, InterruptedException {
         var executor = Executors.newFixedThreadPool(PARALLEL_DOWNLOADS);
@@ -216,12 +313,28 @@ final class Installer {
         }
     }
 
+    /**
+     * The result of fetching one download.
+     *
+     * @param path the downloaded file path
+     * @param downloaded whether the file was downloaded (true) or already present (false)
+     */
     private record FetchResult(Path path, boolean downloaded) {
     }
 
+    /**
+     * An asset to mirror alongside the downloaded object.
+     *
+     * @param download the downloaded asset object
+     * @param target where to mirror it
+     */
     private record AssetMirror(ArtifactStore.Download download, Path target) {
     }
 
+    /**
+     * Thrown when a third-party installer (Forge/OptiFine/LiteLoader)
+     * does not produce an expected output file.
+     */
     static final class MissingInstallerOutput extends IOException {
         MissingInstallerOutput(Path file) {
             super("The loader installer did not produce " + file);

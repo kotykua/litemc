@@ -2,6 +2,14 @@ package io.github.kotykua.litemc;
 
 import java.util.Objects;
 
+/**
+ * A Modrinth project.
+ *
+ * @param id project ID
+ * @param slug project slug
+ * @param title project title
+ * @param type project type (e.g. {@code mod}, {@code resourcepack})
+ */
 public record ModrinthProject(String id, String slug, String title, String type) {
     public ModrinthProject {
         id = Objects.requireNonNull(id, "project ID");

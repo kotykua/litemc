@@ -10,9 +10,22 @@ import java.util.concurrent.TimeUnit;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+/**
+ * Detects the major Java version of a Java installation.
+ */
 final class JavaVersion {
+    /** Timeout for the {@code java -version} probe, in seconds. */
     private static final int VERSION_PROBE_TIMEOUT_SECONDS = 10;
 
+    /**
+     * Determines the major Java version of the given executable. First reads the
+     * {@code release} file of the installation, then falls back to running
+     * {@code java -version}.
+     *
+     * @param javaExecutable path to a Java executable
+     * @return the major Java version (e.g. 17 for Java 17)
+     * @throws IOException if the version cannot be determined
+     */
     static int majorVersion(Path javaExecutable) throws IOException {
         int releaseFile = tryReleaseFile(javaExecutable);
         if (releaseFile >= 0) {
@@ -21,6 +34,13 @@ final class JavaVersion {
         return probeRuntime(javaExecutable);
     }
 
+    /**
+     * Reads the major version from the {@code release} file of the Java installation.
+     *
+     * @param javaExecutable path to a Java executable
+     * @return the major version, or -1 if the file is missing or contains no version
+     * @throws IOException if the file cannot be read
+     */
     private static int tryReleaseFile(Path javaExecutable) throws IOException {
         Path parent = javaExecutable.toAbsolutePath().getParent();
         if (parent == null) {
@@ -40,6 +60,13 @@ final class JavaVersion {
         return -1;
     }
 
+    /**
+     * Runs {@code java -version} and parses the version from its output.
+     *
+     * @param javaExecutable path to a Java executable
+     * @return the major version
+     * @throws IOException if the process fails, times out, or prints no parsable version
+     */
     private static int probeRuntime(Path javaExecutable) throws IOException {
         Process process;
         try {
