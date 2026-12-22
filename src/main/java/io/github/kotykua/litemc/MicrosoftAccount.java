@@ -35,22 +35,39 @@ import java.util.stream.Collectors;
 
 import static io.github.kotykua.litemc.Metadata.required;
 
+/**
+ * A logged-in Microsoft (MSA/Xbox/Minecraft) account and the interactive
+ * login flow behind it. Login opens a browser, runs a loopback OAuth2
+ * redirect receiver, exchanges the authorization code through Xbox Live
+ * (XBL, XSTS) for a Minecraft access token, and fetches the profile.
+ * Accounts can be saved to disk and refreshed later with the refresh token.
+ */
 public final class MicrosoftAccount {
     private static final Gson JSON = new Gson();
     private static final SecureRandom RANDOM = new SecureRandom();
     private static final Base64.Encoder BASE64_URL = Base64.getUrlEncoder().withoutPadding();
 
+    /** The Microsoft OAuth2 authorization endpoint. */
     private static final String MSA_AUTHORIZE = "https://login.microsoftonline.com/consumers/oauth2/v2.0/authorize";
+    /** The Microsoft OAuth2 token endpoint. */
     private static final String MSA_TOKEN = "https://login.microsoftonline.com/consumers/oauth2/v2.0/token";
+    /** The Xbox Live authentication endpoint. */
     private static final String XBL_AUTHENTICATE = "https://user.auth.xboxlive.com/user/authenticate";
+    /** The Xbox Live XSTS authorization endpoint. */
     private static final String XSTS_AUTHORIZE = "https://xsts.auth.xboxlive.com/xsts/authorize";
+    /** The Minecraft login-with-Xbox endpoint. */
     private static final String MINECRAFT_LOGIN = "https://api.minecraftservices.com/authentication/login_with_xbox";
+    /** The Minecraft profile endpoint. */
     private static final String MINECRAFT_PROFILE = "https://api.minecraftservices.com/minecraft/profile";
 
+    /** The OAuth2 scope used for login. */
     private static final String SCOPE = "XboxLive.signin offline_access";
+    /** Default timeout for the browser part of the login. */
     private static final long DEFAULT_LOGIN_TIMEOUT_MILLIS = TimeUnit.MINUTES.toMillis(5);
+    /** The page shown in the browser after authorization completes. */
     private static final byte[] AUTHORIZATION_PAGE = "Authorization complete - you may close this page."
             .getBytes(StandardCharsets.UTF_8);
+    /** Timeout for the browser part of the login; package-visible for tests. */
     static volatile long LOGIN_TIMEOUT_MILLIS = DEFAULT_LOGIN_TIMEOUT_MILLIS;
     private final HttpClient http;
     private final String clientId;
@@ -60,6 +77,17 @@ public final class MicrosoftAccount {
     private final String refreshToken;
     private final String xuid;
 
+    /**
+     * Creates an account object from login results.
+     *
+     * @param http the HTTP client used for refreshing
+     * @param clientId the OAuth2 client ID used for the login
+     * @param username the Minecraft profile name
+     * @param uuid the Minecraft profile UUID
+     * @param accessToken the Minecraft access token
+     * @param refreshToken the Microsoft refresh token
+     * @param xuid the Xbox user ID, or null
+     */
     MicrosoftAccount(HttpClient http, String clientId, String username, String uuid,
                      String accessToken, String refreshToken, String xuid) {
         this.http = Objects.requireNonNull(http, "http");
@@ -71,11 +99,32 @@ public final class MicrosoftAccount {
         this.xuid = xuid == null ? "" : xuid;
     }
 
+    /**
+     * Runs the interactive Microsoft login with a new HTTP client.
+     *
+     * @param clientId the OAuth2 client ID of the application
+     * @param listener receives progress updates during login
+     * @return the logged-in account
+     * @throws IOException if any step of the login fails
+     * @throws InterruptedException if the thread is interrupted
+     */
     public static MicrosoftAccount login(String clientId, Consumer<MicrosoftLoginProgress> listener)
             throws IOException, InterruptedException {
         return login(httpClient(), clientId, listener);
     }
 
+    /**
+     * Runs the interactive Microsoft login with the given HTTP client: opens
+     * the browser with PKCE and a loopback redirect URI, waits for the
+     * authorization code, then exchanges it for Minecraft tokens.
+     *
+     * @param http the HTTP client used for all requests
+     * @param clientId the OAuth2 client ID of the application
+     * @param listener receives progress updates during login
+     * @return the logged-in account
+     * @throws IOException if any step of the login fails
+     * @throws InterruptedException if the thread is interrupted
+     */
     static MicrosoftAccount login(HttpClient http, String clientId,
                                   Consumer<MicrosoftLoginProgress> listener)
             throws IOException, InterruptedException {
@@ -161,6 +210,12 @@ public final class MicrosoftAccount {
         }
     }
 
+    /**
+     * Restricts a file's permissions to its owner (POSIX only, best effort).
+     *
+     * @param file the file to restrict
+     * @throws IOException if setting permissions fails
+     */
     private static void restrictToOwner(Path file) throws IOException {
         try {
             Files.setPosixFilePermissions(file, Set.of(PosixFilePermission.OWNER_READ,
@@ -169,6 +224,13 @@ public final class MicrosoftAccount {
         }
     }
 
+    /**
+     * Loads a saved account from a JSON file written by {@link #save(Path)}.
+     *
+     * @param file the account file
+     * @return the loaded account
+     * @throws IOException if the file is invalid or incomplete
+     */
     public static MicrosoftAccount load(Path file) throws IOException {
         Objects.requireNonNull(file, "file");
         Stored stored;
@@ -185,6 +247,20 @@ public final class MicrosoftAccount {
                 stored.accessToken, stored.refreshToken, stored.xuid);
     }
 
+    /**
+     * Exchanges Microsoft tokens for Minecraft tokens through the Xbox Live
+     * chain: MSA access token to XBL, XBL to XSTS, XSTS to Minecraft, then
+     * fetches the profile (which also verifies the account owns the game).
+     *
+     * @param http the HTTP client
+     * @param clientId the OAuth2 client ID
+     * @param msaAccessToken the Microsoft access token
+     * @param msaRefreshToken the Microsoft refresh token
+     * @param listener receives progress updates, may be null
+     * @return the logged-in account
+     * @throws IOException if any step of the exchange fails
+     * @throws InterruptedException if the thread is interrupted
+     */
     private static MicrosoftAccount exchange(HttpClient http, String clientId, String msaAccessToken,
                                              String msaRefreshToken,
                                              Consumer<MicrosoftLoginProgress> listener)
@@ -227,6 +303,17 @@ public final class MicrosoftAccount {
         return new MicrosoftAccount(http, clientId, username, uuid, accessToken, msaRefreshToken, xuid);
     }
 
+    /**
+     * Sends a POST request and returns the response body.
+     *
+     * @param http the HTTP client
+     * @param uri the request URI
+     * @param body the request body
+     * @param contentType the request content type
+     * @return the response body
+     * @throws IOException if the request fails or returns a non-200 status
+     * @throws InterruptedException if the thread is interrupted
+     */
     private static String post(HttpClient http, URI uri, String body, String contentType)
             throws IOException, InterruptedException {
         var request = HttpRequest.newBuilder(uri)
@@ -244,6 +331,16 @@ public final class MicrosoftAccount {
         return response.body();
     }
 
+    /**
+     * Sends a GET request with an Authorization header and returns the body.
+     *
+     * @param http the HTTP client
+     * @param uri the request URI
+     * @param authorization the Authorization header value
+     * @return the response body
+     * @throws IOException if the request fails or returns a non-200 status
+     * @throws InterruptedException if the thread is interrupted
+     */
     private static String get(HttpClient http, URI uri, String authorization)
             throws IOException, InterruptedException {
         var request = HttpRequest.newBuilder(uri)
@@ -261,6 +358,13 @@ public final class MicrosoftAccount {
         return response.body();
     }
 
+    /**
+     * Parses a Microsoft token response, translating OAuth error fields.
+     *
+     * @param json the response body
+     * @return the parsed tokens
+     * @throws IOException if the JSON is invalid or the response is an error
+     */
     private static Tokens readTokens(String json) throws IOException {
         Tokens tokens = parse(json, Tokens.class);
         if (tokens.error() != null) {
@@ -270,6 +374,15 @@ public final class MicrosoftAccount {
         return tokens;
     }
 
+    /**
+     * Parses a JSON response, converting syntax errors into IOExceptions.
+     *
+     * @param json the response body
+     * @param type the target type
+     * @param <T> the target type
+     * @return the parsed value
+     * @throws IOException if the JSON is invalid
+     */
     private static <T> T parse(String json, Class<T> type) throws IOException {
         try {
             return JSON.fromJson(json, type);
@@ -278,10 +391,22 @@ public final class MicrosoftAccount {
         }
     }
 
+    /**
+     * Generates a random PKCE code verifier.
+     *
+     * @return the verifier string
+     */
     private static String pkceVerifier() {
         return BASE64_URL.encodeToString(randomBytes(96));
     }
 
+    /**
+     * Computes the S256 PKCE code challenge for a verifier.
+     *
+     * @param verifier the code verifier
+     * @return the challenge string
+     * @throws IOException if SHA-256 is unavailable
+     */
     private static String pkceChallenge(String verifier) throws IOException {
         try {
             MessageDigest sha256 = MessageDigest.getInstance("SHA-256");
@@ -291,16 +416,32 @@ public final class MicrosoftAccount {
         }
     }
 
+    /**
+     * Generates a random URL-safe string (used for the OAuth state).
+     *
+     * @return the random string
+     */
     private static String randomString() {
         return BASE64_URL.encodeToString(randomBytes(16));
     }
 
+    /**
+     * Generates random bytes.
+     *
+     * @param count the number of bytes
+     * @return the random bytes
+     */
     private static byte[] randomBytes(int count) {
         byte[] bytes = new byte[count];
         RANDOM.nextBytes(bytes);
         return bytes;
     }
 
+    /**
+     * Opens a URL in the system browser, ignoring failures.
+     *
+     * @param url the URL to open
+     */
     private static void openBrowser(URI url) {
         try {
             java.awt.Desktop.getDesktop().browse(url);
@@ -308,6 +449,12 @@ public final class MicrosoftAccount {
         }
     }
 
+    /**
+     * Encodes parameters as URL-encoded form data.
+     *
+     * @param parameters the parameters
+     * @return the form body
+     */
     private static String form(Map<String, String> parameters) {
         return parameters.entrySet().stream()
                 .map(entry -> URLEncoder.encode(entry.getKey(), StandardCharsets.UTF_8) + "="
@@ -315,10 +462,22 @@ public final class MicrosoftAccount {
                 .collect(Collectors.joining("&"));
     }
 
+    /**
+     * Serializes an object to JSON.
+     *
+     * @param object the object
+     * @return the JSON string
+     */
     private static String json(Map<String, Object> object) {
         return JSON.toJson(object);
     }
 
+    /**
+     * Parses a URL query string into a parameter map.
+     *
+     * @param query the query string, or null
+     * @return the parameters
+     */
     private static Map<String, String> parseQuery(String query) {
         Map<String, String> params = new LinkedHashMap<>();
         if (query == null || query.isEmpty()) {
@@ -333,6 +492,13 @@ public final class MicrosoftAccount {
         return params;
     }
 
+    /**
+     * Builds a URI from a base URL and encoded query parameters.
+     *
+     * @param base the base URL
+     * @param parameters the query parameters
+     * @return the encoded URI
+     */
     private static URI uri(String base, Map<String, String> parameters) {
         StringBuilder encoded = new StringBuilder(base).append('?');
         boolean first = true;
@@ -348,6 +514,14 @@ public final class MicrosoftAccount {
         return URI.create(encoded.toString());
     }
 
+    /**
+     * Checks that a text field is present.
+     *
+     * @param value the value
+     * @param what a human-readable description used in the error
+     * @return the value
+     * @throws IllegalStateException if the value is null
+     */
     private static String requireText(String value, String what) {
         if (value == null) {
             throw new IllegalStateException("Microsoft account is missing " + what);
@@ -355,6 +529,12 @@ public final class MicrosoftAccount {
         return value;
     }
 
+    /**
+     * Creates the HTTP client used for Microsoft authentication: 10-second
+     * connect timeout, redirects enabled.
+     *
+     * @return the HTTP client
+     */
     static HttpClient httpClient() {
         return HttpClient.newBuilder()
                 .connectTimeout(Duration.ofSeconds(10))
@@ -362,26 +542,59 @@ public final class MicrosoftAccount {
                 .build();
     }
 
+    /**
+     * The Minecraft profile name.
+     *
+     * @return the username
+     */
     public String username() {
         return username;
     }
 
+    /**
+     * The Minecraft profile UUID (with dashes).
+     *
+     * @return the UUID string
+     */
     public String uuid() {
         return uuid;
     }
 
+    /**
+     * The Minecraft access token.
+     *
+     * @return the access token
+     */
     public String accessToken() {
         return accessToken;
     }
 
+    /**
+     * The Microsoft refresh token.
+     *
+     * @return the refresh token
+     */
     public String refreshToken() {
         return refreshToken;
     }
 
+    /**
+     * The Xbox user ID, or an empty string if none.
+     *
+     * @return the xuid
+     */
     public String xuid() {
         return xuid;
     }
 
+    /**
+     * Refreshes the stored tokens and returns a new account object. The
+     * old object is unchanged.
+     *
+     * @return a new account with fresh tokens
+     * @throws IOException if the refresh fails
+     * @throws InterruptedException if the thread is interrupted
+     */
     public MicrosoftAccount refresh() throws IOException, InterruptedException {
         String body = form(Map.of(
                 "client_id", clientId,
@@ -392,6 +605,13 @@ public final class MicrosoftAccount {
         return exchange(http, clientId, tokens.access_token(), tokens.refresh_token(), null);
     }
 
+    /**
+     * Saves the account to a JSON file (atomically, readable only by the
+     * owner where supported). Load it back with {@link #load(Path)}.
+     *
+     * @param file the target file
+     * @throws IOException if the file cannot be written
+     */
     public void save(Path file) throws IOException {
         Objects.requireNonNull(file, "file");
         Stored stored = new Stored(username, uuid, accessToken, refreshToken, xuid, clientId);
@@ -399,9 +619,23 @@ public final class MicrosoftAccount {
         restrictToOwner(file);
     }
 
+    /**
+     * A Microsoft token response.
+     *
+     * @param access_token the access token
+     * @param refresh_token the refresh token
+     * @param error the OAuth error code, if the response is an error
+     * @param error_description the OAuth error description
+     */
     record Tokens(String access_token, String refresh_token, String error, String error_description) {
     }
 
+    /**
+     * An Xbox Live authentication response.
+     *
+     * @param Token the XBL token
+     * @param DisplayClaims the display claims (user hash)
+     */
     record Xbl(String Token, XblClaims DisplayClaims) {
         String token() {
             return Token;
@@ -412,12 +646,29 @@ public final class MicrosoftAccount {
         }
     }
 
+    /**
+     * The display claims of an Xbox Live response.
+     *
+     * @param xui the user info claims
+     */
     record XblClaims(List<Xui> xui) {
     }
 
+    /**
+     * A single user info claim: user hash and Xbox user ID.
+     *
+     * @param uhs the user hash
+     * @param xid the Xbox user ID
+     */
     record Xui(String uhs, String xid) {
     }
 
+    /**
+     * An XSTS authorization response.
+     *
+     * @param Token the XSTS token
+     * @param DisplayClaims the display claims (xuid)
+     */
     record Xsts(String Token, XstsClaims DisplayClaims) {
         String token() {
             return Token;
@@ -428,15 +679,42 @@ public final class MicrosoftAccount {
         }
     }
 
+    /**
+     * The display claims of an XSTS response.
+     *
+     * @param xui the user info claims
+     */
     record XstsClaims(List<Xui> xui) {
     }
 
+    /**
+     * A Minecraft login-with-Xbox response.
+     *
+     * @param access_token the Minecraft access token
+     */
     record MinecraftTokens(String access_token) {
     }
 
+    /**
+     * A Minecraft profile response.
+     *
+     * @param id the profile UUID
+     * @param name the profile name
+     * @param error the error code, e.g. {@code NOT_FOUND} when the account does not own the game
+     */
     record Profile(String id, String name, String error) {
     }
 
+    /**
+     * The JSON representation of a saved account.
+     *
+     * @param username the Minecraft profile name
+     * @param uuid the Minecraft profile UUID
+     * @param accessToken the Minecraft access token
+     * @param refreshToken the Microsoft refresh token
+     * @param xuid the Xbox user ID
+     * @param clientId the OAuth2 client ID used for the login
+     */
     record Stored(String username, String uuid, String accessToken, String refreshToken, String xuid, String clientId) {
     }
 }

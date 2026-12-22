@@ -11,18 +11,37 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.function.Consumer;
 
+/**
+ * Accesses Modrinth: listing projects, listing versions, and downloading
+ * version files into a game directory.
+ */
 final class ModrinthCatalog {
+    /** The Modrinth API endpoint. */
     static final URI API = URI.create("https://api.modrinth.com/v2/");
+    /** Supported Modrinth content categories. */
     static final Set<String> CATEGORIES = Set.of("mod", "resourcepack", "datapack", "shader", "modpack");
 
     private final ArtifactStore store;
     private final URI api;
 
+    /**
+     * Creates a catalog that talks to a Modrinth API endpoint.
+     *
+     * @param store the artifact store used for HTTP requests
+     * @param api the API endpoint
+     */
     ModrinthCatalog(ArtifactStore store, URI api) {
         this.store = store;
         this.api = Objects.requireNonNull(api, "api");
     }
 
+    /**
+     * Checks that a category is supported and returns it.
+     *
+     * @param category the category
+     * @return the validated category
+     * @throws IllegalArgumentException if the category is unknown
+     */
     static String requireCategory(String category) {
         if (category == null || !CATEGORIES.contains(category)) {
             throw new IllegalArgumentException("Unknown Modrinth category: " + category);
@@ -30,6 +49,12 @@ final class ModrinthCatalog {
         return category;
     }
 
+    /**
+     * Returns the game directory subfolder for a category.
+     *
+     * @param category the category
+     * @return the subfolder name
+     */
     static String contentDirectory(String category) {
         return switch (requireCategory(category)) {
             case "mod" -> "mods";
@@ -40,6 +65,14 @@ final class ModrinthCatalog {
         };
     }
 
+    /**
+     * Lists Modrinth projects of the given category.
+     *
+     * @param category the category
+     * @return the projects
+     * @throws IOException if the search request fails
+     * @throws InterruptedException if the thread is interrupted
+     */
     List<ModrinthProject> projects(String category) throws IOException, InterruptedException {
         requireCategory(category);
         URI url = URI.create(api.toString() + "search?limit=64&facets="
@@ -60,6 +93,15 @@ final class ModrinthCatalog {
         return List.copyOf(projects);
     }
 
+    /**
+     * Lists versions of a Modrinth project that support the given game version.
+     *
+     * @param projectSlug the project slug
+     * @param minecraftVersion the Minecraft version
+     * @return the matching versions
+     * @throws IOException if the versions request fails
+     * @throws InterruptedException if the thread is interrupted
+     */
     List<ModrinthVersion> versions(String projectSlug, String minecraftVersion)
             throws IOException, InterruptedException {
         Objects.requireNonNull(projectSlug, "projectSlug");
@@ -95,6 +137,18 @@ final class ModrinthCatalog {
         return List.copyOf(versions);
     }
 
+    /**
+     * Downloads all files of a version into the game directory category folder
+     * and reports progress.
+     *
+     * @param category the category
+     * @param version the version to download
+     * @param gameDirectory the game directory
+     * @param listener notified with progress for each downloaded file
+     * @return the downloaded file paths
+     * @throws IOException if a download fails
+     * @throws InterruptedException if the thread is interrupted
+     */
     List<Path> install(String category, ModrinthVersion version, Path gameDirectory,
                        Consumer<InstallProgress> listener) throws IOException, InterruptedException {
         Objects.requireNonNull(version, "version");
@@ -119,19 +173,56 @@ final class ModrinthCatalog {
         return List.copyOf(targets);
     }
 
+    /**
+     * A Modrinth project from the search response.
+     *
+     * @param project_id the project ID
+     * @param project_type the project type
+     * @param slug the project slug
+     * @param title the project title
+     */
     record ProjectJson(String project_id, String project_type, String slug, String title) {
     }
 
+    /**
+     * The search result response.
+     *
+     * @param hits the found projects
+     */
     record SearchResult(List<ProjectJson> hits) {
     }
 
+    /**
+     * A Modrinth version from the versions response.
+     *
+     * @param id the version ID
+     * @param version_number the version number
+     * @param version_type the version type
+     * @param game_versions the game versions it supports
+     * @param loaders the loaders it is for
+     * @param files its downloadable files
+     */
     record VersionJson(String id, String version_number, String version_type,
                        List<String> game_versions, List<String> loaders, List<FileJson> files) {
     }
 
+    /**
+     * A Modrinth version file from the versions response.
+     *
+     * @param filename the file name
+     * @param url the download URL
+     * @param hashes the hashes of the file
+     * @param size the file size in bytes
+     * @param primary whether this is the primary file
+     */
     record FileJson(String filename, String url, HashesJson hashes, Long size, boolean primary) {
     }
 
+    /**
+     * The hashes of a Modrinth file.
+     *
+     * @param sha1 the SHA-1 hash
+     */
     record HashesJson(String sha1) {
     }
 }
