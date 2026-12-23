@@ -194,7 +194,17 @@ List<ModrinthVersion> versions = launcher.modrinthVersions("sodium", "1.20.1");
 // Install the latest release-channel build into the game directory:
 List<Path> files = launcher.installModrinth("mod", "sodium", "1.20.1",
         Path.of("instances", "sodium"));
+// Install a modpack (.mrpack). The pack's minecraft dependency must
+// match the requested version; declared loaders are installed,
+// and the pack's client files and overrides are deployed
+// into the game directory.
+ModpackInstallation pack = launcher.installModpack("my-pack", "1.20.1",
+        Path.of("instances", "my-pack"));
+Installation game = pack.installation();
+List<Path> files = pack.files();
 ```
+
+The pack archive is cached at `cache/modpacks/<versionId>/` and reused when it already matches.
 
 | Category | Game folder |
 |---|---|

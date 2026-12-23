@@ -1,11 +1,13 @@
 package io.github.kotykua.litemc;
 
+import com.google.gson.Gson;
 import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.net.URI;
@@ -17,7 +19,10 @@ import java.security.MessageDigest;
 import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.junit.jupiter.api.Assertions.*;
@@ -282,5 +287,321 @@ class ModrinthCatalogTest {
         installed = catalog.install("datapack", datapack, cache.resolve("game"), progress -> {});
         assertEquals(cache.resolve("game/datapacks/terralith.zip"), installed.get(0));
         assertArrayEquals(pack, Files.readAllBytes(installed.get(0)));
+    }
+
+    @Test
+    void installMrpackDownloadsFilesAndAppliesOverrides() throws Exception {
+        byte[] mod = "sodium".getBytes(UTF_8);
+        byte[] override = "override".getBytes(UTF_8);
+        file("/files/sodium.jar", mod);
+        var index = Map.of(
+                "formatVersion", 1,
+                "game", "minecraft",
+                "versionId", "packid",
+                "name", "Test Pack",
+                "files", List.of(
+                        Map.of(
+                                "path", "mods/sodium.jar",
+                                "hashes", Map.of("sha1", sha1(mod), "sha512", sha512(mod)),
+                                "env", Map.of("client", "required", "server", "unsupported"),
+                                "downloads", List.of(api.resolve("files/sodium.jar").toString()),
+                                "fileSize", (long) mod.length),
+                        Map.of(
+                                "path", "server/only.txt",
+                                "env", Map.of("client", "unsupported", "server", "required"),
+                                "hashes", Map.of("sha1", "da39a3ee5e6b4b0d3255bfef95601890afd80709",
+                                        "sha512", "cf83e1357eefb8bdf1542850d66d8007d620e4050b5715dc83f4a921d36ce9ce47d0d13c5d85f2b0ff8318d2877eec2f63b931bd47417a81a538327af927da3e"))),
+                "dependencies", Map.of("minecraft", "1.20.1"));
+        byte[] pack = mrpackZip(json(index), Map.of("overrides/structure.txt", override));
+        Path packFile = cache.resolve("pack.mrpack");
+        Files.write(packFile, pack);
+
+        var progress = new ArrayList<InstallProgress>();
+        List<Path> installed = catalog.installMrpack(packFile, cache.resolve("game"), progress::add);
+        assertEquals(2, installed.size());
+        assertEquals(cache.resolve("game/mods/sodium.jar"), installed.get(0));
+        assertArrayEquals(mod, Files.readAllBytes(installed.get(0)));
+        assertEquals(cache.resolve("game/structure.txt"), installed.get(1));
+        assertArrayEquals(override, Files.readAllBytes(installed.get(1)));
+        assertEquals(2, progress.size());
+        assertTrue(progress.get(0).downloaded());
+        assertFalse(progress.get(1).downloaded());
+        assertEquals(2, progress.get(1).total());
+    }
+
+    @Test
+    void installMrpackRejectsMissingSha1() throws Exception {
+        byte[] mod = "sodium".getBytes(UTF_8);
+        var index = Map.of(
+                "formatVersion", 1,
+                "game", "minecraft",
+                "versionId", "packid",
+                "name", "Test Pack",
+                "files", List.of(Map.of(
+                        "path", "mods/sodium.jar",
+                        "hashes", Map.of("sha512", sha512(mod)),
+                        "downloads", List.of(api.resolve("files/sodium.jar").toString()),
+                        "fileSize", (long) mod.length)),
+                "dependencies", Map.of("minecraft", "1.20.1"));
+        byte[] pack = mrpackZip(json(index), Map.of());
+        Path packFile = cache.resolve("pack.mrpack");
+        Files.write(packFile, pack);
+
+        IOException failure = assertThrows(IOException.class,
+                () -> catalog.installMrpack(packFile, cache.resolve("game"), progress -> {}));
+        assertEquals("Modpack file entry is missing its hashes: mods/sodium.jar", failure.getMessage());
+    }
+
+    @Test
+    void installMrpackRejectsSha512Mismatch() throws Exception {
+        byte[] mod = "sodium".getBytes(UTF_8);
+        file("/files/sodium.jar", mod);
+        var index = Map.of(
+                "formatVersion", 1,
+                "game", "minecraft",
+                "versionId", "packid",
+                "name", "Test Pack",
+                "files", List.of(Map.of(
+                        "path", "mods/sodium.jar",
+                        "hashes", Map.of("sha1", sha1(mod), "sha512", "0".repeat(128)),
+                        "downloads", List.of(api.resolve("files/sodium.jar").toString()),
+                        "fileSize", (long) mod.length)),
+                "dependencies", Map.of("minecraft", "1.20.1"));
+        byte[] pack = mrpackZip(json(index), Map.of());
+        Path packFile = cache.resolve("pack.mrpack");
+        Files.write(packFile, pack);
+
+        IOException failure = assertThrows(IOException.class,
+                () -> catalog.installMrpack(packFile, cache.resolve("game"), progress -> {}));
+        assertTrue(failure.getMessage().contains("SHA-512 mismatch"));
+        assertFalse(Files.exists(cache.resolve("game/mods/sodium.jar")));
+    }
+
+    @Test
+    void installMrpackRejectsSha1Mismatch() throws Exception {
+        byte[] mod = "sodium".getBytes(UTF_8);
+        byte[] served = "wrong".getBytes(UTF_8);
+        file("/files/sodium.jar", served);
+        var index = Map.of(
+                "formatVersion", 1,
+                "game", "minecraft",
+                "versionId", "packid",
+                "name", "Test Pack",
+                "files", List.of(Map.of(
+                        "path", "mods/sodium.jar",
+                        "hashes", Map.of("sha1", sha1(mod), "sha512", sha512(served)),
+                        "downloads", List.of(api.resolve("files/sodium.jar").toString()),
+                        "fileSize", (long) served.length)),
+                "dependencies", Map.of("minecraft", "1.20.1"));
+        byte[] pack = mrpackZip(json(index), Map.of());
+        Path packFile = cache.resolve("pack.mrpack");
+        Files.write(packFile, pack);
+
+        IOException failure = assertThrows(IOException.class,
+                () -> catalog.installMrpack(packFile, cache.resolve("game"), progress -> {}));
+        assertTrue(failure.getMessage().contains("Could not download"));
+    }
+
+    @Test
+    void installMrpackRejectsTraversingFilePath() throws Exception {
+        var index = Map.of(
+                "formatVersion", 1,
+                "game", "minecraft",
+                "versionId", "packid",
+                "name", "Test Pack",
+                "files", List.of(Map.of(
+                        "path", "../evil.txt",
+                        "hashes", Map.of("sha1", "0".repeat(40), "sha512", "0".repeat(128)),
+                        "downloads", List.of(api.resolve("files/sodium.jar").toString()))),
+                "dependencies", Map.of());
+        byte[] pack = mrpackZip(json(index), Map.of());
+        Path packFile = cache.resolve("pack.mrpack");
+        Files.write(packFile, pack);
+
+        IOException failure = assertThrows(IOException.class,
+                () -> catalog.installMrpack(packFile, cache.resolve("game"), progress -> {}));
+        assertEquals("Invalid Minecraft file path: ../evil.txt", failure.getMessage());
+    }
+
+    @Test
+    void installMrpackRejectsMissingIndex() throws Exception {
+        byte[] pack = mrpackZip(null, Map.of());
+        Path packFile = cache.resolve("pack.mrpack");
+        Files.write(packFile, pack);
+
+        IOException failure = assertThrows(IOException.class,
+                () -> catalog.installMrpack(packFile, cache.resolve("game"), progress -> {}));
+        assertTrue(failure.getMessage().contains("missing modrinth.index.json"));
+    }
+
+    @Test
+    void installMrpackRejectsUnsupportedFormatVersion() throws Exception {
+        var index = Map.of(
+                "formatVersion", 2,
+                "game", "minecraft",
+                "versionId", "packid",
+                "name", "Test Pack",
+                "files", List.of(),
+                "dependencies", Map.of());
+        byte[] pack = mrpackZip(json(index), Map.of());
+        Path packFile = cache.resolve("pack.mrpack");
+        Files.write(packFile, pack);
+
+        IOException failure = assertThrows(IOException.class,
+                () -> catalog.installMrpack(packFile, cache.resolve("game"), progress -> {}));
+        assertTrue(failure.getMessage().contains("Unsupported modpack format version: 2"));
+    }
+
+    @Test
+    void installMrpackRejectsUnknownDependency() throws Exception {
+        var index = Map.of(
+                "formatVersion", 1,
+                "game", "minecraft",
+                "versionId", "packid",
+                "name", "Test Pack",
+                "files", List.of(),
+                "dependencies", Map.of("optifine", "1.0"));
+        byte[] pack = mrpackZip(json(index), Map.of());
+        Path packFile = cache.resolve("pack.mrpack");
+        Files.write(packFile, pack);
+
+        IOException failure = assertThrows(IOException.class,
+                () -> catalog.installMrpack(packFile, cache.resolve("game"), progress -> {}));
+        assertEquals("Unknown modpack dependency: optifine", failure.getMessage());
+    }
+
+    @Test
+    void installMrpackRejectsNonMinecraftGame() throws Exception {
+        var index = Map.of(
+                "formatVersion", 1,
+                "game", "java",
+                "versionId", "packid",
+                "name", "Test Pack",
+                "files", List.of(),
+                "dependencies", Map.of());
+        byte[] pack = mrpackZip(json(index), Map.of());
+        Path packFile = cache.resolve("pack.mrpack");
+        Files.write(packFile, pack);
+
+        IOException failure = assertThrows(IOException.class,
+                () -> catalog.installMrpack(packFile, cache.resolve("game"), progress -> {}));
+        assertEquals("Unsupported modpack game: java", failure.getMessage());
+    }
+
+    @Test
+    void installMrpackRejectsDownloadFromUnknownHost() throws Exception {
+        var index = Map.of(
+                "formatVersion", 1,
+                "game", "minecraft",
+                "versionId", "packid",
+                "name", "Test Pack",
+                "files", List.of(Map.of(
+                        "path", "mods/sodium.jar",
+                        "hashes", Map.of("sha1", "0".repeat(40), "sha512", "0".repeat(128)),
+                        "downloads", List.of("https://evil.example.com/sodium.jar"))),
+                "dependencies", Map.of());
+        byte[] pack = mrpackZip(json(index), Map.of());
+        Path packFile = cache.resolve("pack.mrpack");
+        Files.write(packFile, pack);
+
+        IOException failure = assertThrows(IOException.class,
+                () -> catalog.installMrpack(packFile, cache.resolve("game"), progress -> {}));
+        assertTrue(failure.getMessage().contains("Modpack download host is not allowed"));
+    }
+
+    @Test
+    void installMrpackAllowsModrinthDownloadHost() throws Exception {
+        var index = Map.of(
+                "formatVersion", 1,
+                "game", "minecraft",
+                "versionId", "packid",
+                "name", "Test Pack",
+                "files", List.of(Map.of(
+                        "path", "mods/sodium.jar",
+                        "hashes", Map.of("sha1", "0".repeat(40), "sha512", "0".repeat(128)),
+                        "downloads", List.of("https://cdn.modrinth.com/files/sodium.jar"))),
+                "dependencies", Map.of());
+        byte[] pack = mrpackZip(json(index), Map.of());
+        Path packFile = cache.resolve("pack.mrpack");
+        Files.write(packFile, pack);
+
+        var failure = assertThrows(IOException.class,
+                () -> catalog.installMrpack(packFile, cache.resolve("game"), progress -> {}));
+        assertFalse(failure.getMessage().contains("Modpack download host is not allowed"));
+    }
+
+    @Test
+    void installMrpackClientOverridesWin() throws Exception {
+        byte[] override = "override".getBytes(UTF_8);
+        byte[] clientOverride = "client-override".getBytes(UTF_8);
+        var index = Map.of(
+                "formatVersion", 1,
+                "game", "minecraft",
+                "versionId", "packid",
+                "name", "Test Pack",
+                "files", List.of(),
+                "dependencies", Map.of("minecraft", "1.20.1"));
+        byte[] pack = mrpackZip(json(index), Map.of(
+                "overrides/conf.txt", override,
+                "client-overrides/conf.txt", clientOverride));
+        Path packFile = cache.resolve("pack.mrpack");
+        Files.write(packFile, pack);
+
+        List<Path> installed = catalog.installMrpack(packFile, cache.resolve("game"), progress -> {});
+        assertEquals(2, installed.size());
+        assertArrayEquals(clientOverride, Files.readAllBytes(cache.resolve("game/conf.txt")));
+    }
+
+    @Test
+    void installMrpackReusesExistingFilesWithoutRedownloading() throws Exception {
+        byte[] mod = "sodium".getBytes(UTF_8);
+        file("/files/sodium.jar", mod);
+        var index = Map.of(
+                "formatVersion", 1,
+                "game", "minecraft",
+                "versionId", "packid",
+                "name", "Test Pack",
+                "files", List.of(Map.of(
+                        "path", "mods/sodium.jar",
+                        "hashes", Map.of("sha1", sha1(mod), "sha512", sha512(mod)),
+                        "downloads", List.of(api.resolve("files/sodium.jar").toString()),
+                        "fileSize", (long) mod.length)),
+                "dependencies", Map.of("minecraft", "1.20.1"));
+        byte[] pack = mrpackZip(json(index), Map.of());
+        Path packFile = cache.resolve("pack.mrpack");
+        Files.write(packFile, pack);
+
+        catalog.installMrpack(packFile, cache.resolve("game"), progress -> {});
+        var progress = new ArrayList<InstallProgress>();
+        List<Path> installed = catalog.installMrpack(packFile, cache.resolve("game"), progress::add);
+
+        assertEquals(1, installed.size());
+        assertFalse(progress.get(0).downloaded());
+        assertArrayEquals(mod, Files.readAllBytes(installed.get(0)));
+    }
+
+    private static String json(Object value) {
+        return new Gson().toJson(value);
+    }
+
+    private static String sha512(byte[] data) throws Exception {
+        return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-512").digest(data));
+    }
+
+    private static byte[] mrpackZip(String indexJson, Map<String, byte[]> files) throws IOException {
+        var out = new ByteArrayOutputStream();
+        try (var zip = new ZipOutputStream(out)) {
+            if (indexJson != null) {
+                zip.putNextEntry(new ZipEntry("modrinth.index.json"));
+                zip.write(indexJson.getBytes(UTF_8));
+                zip.closeEntry();
+            }
+            for (var entry : files.entrySet()) {
+                zip.putNextEntry(new ZipEntry(entry.getKey()));
+                zip.write(entry.getValue());
+                zip.closeEntry();
+            }
+        }
+        return out.toByteArray();
     }
 }
