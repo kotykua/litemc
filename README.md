@@ -212,7 +212,7 @@ The pack archive is cached at `cache/modpacks/<versionId>/` and reused when it a
 | `resourcepack` | `resourcepacks/` |
 | `datapack` | `datapacks/` |
 | `shader` | `shaderpacks/` |
-| `modpack` | `modpacks/` |
+| `modpack` | `modpacks/` (or the game directory when a .mrpack is installed)
 
 ### 🔐 Microsoft accounts
 

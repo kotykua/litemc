@@ -447,7 +447,7 @@ public final class MinecraftLauncher {
         if ("modpack".equals(validCategory)) {
             ModrinthVersion packVersion = mrpackVersion(versions);
             if (packVersion != null) {
-                return installModpack(projectSlug, minecraftVersion, directory, listener).files();
+                return installPack(packVersion, projectSlug, minecraftVersion, directory, listener).files();
             }
         }
         if (versions.isEmpty()) {
@@ -486,7 +486,9 @@ public final class MinecraftLauncher {
 
     /**
      * Installs a Modrinth modpack (.mrpack) into the game directory,
-     * reporting progress through the listener.
+     * reporting progress through the listener. Optional pack files are
+     * installed; use {@link #installModpack(String, String, Path, Path, Consumer, boolean)}
+     * to skip them.
      *
      * @param projectSlug the modpack project slug
      * @param minecraftVersion the Minecraft version
@@ -499,6 +501,26 @@ public final class MinecraftLauncher {
     public ModpackInstallation installModpack(String projectSlug, String minecraftVersion, Path gameDirectory,
                                               Consumer<InstallProgress> listener)
             throws IOException, InterruptedException {
+        return installModpack(projectSlug, minecraftVersion, gameDirectory, listener, true);
+    }
+
+    /**
+     * Installs a Modrinth modpack (.mrpack) into the game directory,
+     * reporting progress through the listener and choosing whether optional
+     * files are installed.
+     *
+     * @param projectSlug the modpack project slug
+     * @param minecraftVersion the Minecraft version
+     * @param gameDirectory the game directory to install into
+     * @param listener receives progress updates during installation
+     * @param includeOptionalFiles whether files marked optional are installed
+     * @return the modpack installation
+     * @throws IOException if no .mrpack file is found or installation fails
+     * @throws InterruptedException if the thread is interrupted
+     */
+    public ModpackInstallation installModpack(String projectSlug, String minecraftVersion, Path gameDirectory,
+                                              Consumer<InstallProgress> listener, boolean includeOptionalFiles)
+            throws IOException, InterruptedException {
         Objects.requireNonNull(projectSlug, "projectSlug");
         Objects.requireNonNull(minecraftVersion, "minecraftVersion");
         Objects.requireNonNull(listener, "listener");
@@ -509,15 +531,54 @@ public final class MinecraftLauncher {
             throw new IOException("No .mrpack file of " + projectSlug
                     + " supports Minecraft " + minecraftVersion);
         }
+        return installPack(packVersion, projectSlug, minecraftVersion, directory, listener, includeOptionalFiles);
+    }
+
+    /**
+     * Installs a released modpack version into the game directory.
+     *
+     * @param packVersion the version holding the .mrpack file
+     * @param projectSlug the modpack project slug
+     * @param minecraftVersion the requested Minecraft version
+     * @param directory the normalized game directory
+     * @param listener receives progress updates during installation
+     * @return the modpack installation
+     * @throws IOException if pack download, validation, or installation fails
+     * @throws InterruptedException if the thread is interrupted
+     */
+    private ModpackInstallation installPack(ModrinthVersion packVersion, String projectSlug,
+                                            String minecraftVersion, Path directory,
+                                            Consumer<InstallProgress> listener)
+            throws IOException, InterruptedException {
+        return installPack(packVersion, projectSlug, minecraftVersion, directory, listener, true);
+    }
+
+    /**
+     * Installs a released modpack version into the game directory.
+     *
+     * @param packVersion the version holding the .mrpack file
+     * @param projectSlug the modpack project slug
+     * @param minecraftVersion the requested Minecraft version
+     * @param directory the normalized game directory
+     * @param listener receives progress updates during installation
+     * @param includeOptionalFiles whether files marked optional are installed
+     * @return the modpack installation
+     * @throws IOException if pack download, validation, or installation fails
+     * @throws InterruptedException if the thread is interrupted
+     */
+    private ModpackInstallation installPack(ModrinthVersion packVersion, String projectSlug,
+                                            String minecraftVersion, Path directory,
+                                            Consumer<InstallProgress> listener, boolean includeOptionalFiles)
+            throws IOException, InterruptedException {
         ModrinthFile pack = packVersion.files().stream().filter(MinecraftLauncher::isMrpack)
                 .reduce((first, second) -> second.primary() ? second : first).orElseThrow();
         ModrinthCatalog.requireDownloadHost(pack.url());
         Path target = ArtifactStore.resolve(
                 ArtifactStore.resolve(cacheDirectory.resolve("modpacks"), packVersion.id()), pack.filename());
         Files.createDirectories(target.getParent());
-        store.ensure(pack.sha1() == null
-                ? ArtifactStore.artifact(target, pack.url(), null, pack.size())
-                : ArtifactStore.download(target, pack.url(), pack.sha1(), pack.size()));
+        store.ensure(ArtifactStore.download(target, pack.url(),
+                pack.sha1() != null ? pack.sha1() : pack.sha512(),
+                pack.size()));
         MrpackIndex index = ModrinthCatalog.indexOf(target);
 
         String minecraft = index.dependencies().get("minecraft");
@@ -526,13 +587,17 @@ public final class MinecraftLauncher {
                     + ", requested " + minecraftVersion);
         }
         Installation installation = install(minecraft, directory, listener);
-        for (String dependency : List.of("forge", "neoforge", "fabric-loader", "quilt-loader")) {
-            String loaderVersion = index.dependencies().get(dependency);
-            if (loaderVersion != null) {
-                installation = install(loader(dependency), minecraft, loaderVersion, directory, listener);
-            }
+        var loaderDependencies = List.of("forge", "neoforge", "fabric-loader", "quilt-loader")
+                .stream().filter(index.dependencies()::containsKey).toList();
+        if (loaderDependencies.size() > 1) {
+            throw new IOException("Modpack " + index.name()
+                    + " declares more than one loader dependency: " + loaderDependencies);
         }
-        List<Path> files = modrinth.installFiles(index, target, directory, listener);
+        for (String dependency : loaderDependencies) {
+            installation = install(loader(dependency), minecraft,
+                    index.dependencies().get(dependency), directory, listener);
+        }
+        List<Path> files = modrinth.installFiles(index, target, directory, listener, includeOptionalFiles);
         return new ModpackInstallation(installation, index, files);
     }
 
@@ -547,13 +612,14 @@ public final class MinecraftLauncher {
             case "forge" -> Loader.FORGE;
             case "neoforge" -> Loader.NEOFORGE;
             case "fabric-loader" -> Loader.FABRIC;
-            default -> Loader.QUILT;
+            case "quilt-loader" -> Loader.QUILT;
+            default -> throw new IllegalArgumentException("Unknown loader dependency: " + dependency);
         };
     }
 
     /**
-     * Returns the version of the project to install a modpack from,
-     * preferring release versions and .mrpack files marked primary.
+     * Returns the version of the project to install a modpack from. Release
+     * versions win; otherwise the first version with a .mrpack file is used.
      *
      * @param versions the versions of the project
      * @return the version with a .mrpack file, or null if there is none

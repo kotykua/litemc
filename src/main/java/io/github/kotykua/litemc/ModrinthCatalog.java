@@ -6,12 +6,14 @@ import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorCompletionService;
 import java.util.concurrent.Executors;
@@ -30,7 +32,13 @@ final class ModrinthCatalog {
     static final Set<String> CATEGORIES = Set.of("mod", "resourcepack", "datapack", "shader", "modpack");
     /** How many modpack downloads run in parallel. */
     private static final int PARALLEL_DOWNLOADS = 16;
-    /** Dependency IDs a modpack index may declare. */
+    /** Maximum size of the modpack index JSON. */
+    private static final int MAX_INDEX_BYTES = 1024 * 1024;
+    /** Maximum number of override entries in a modpack archive. */
+    private static final int MAX_OVERRIDE_FILES = 10_000;
+    /** Maximum total size of extracted override files. */
+    private static final long MAX_OVERRIDE_BYTES = 256L * 1024 * 1024;
+    /** Dependency IDs the launcher installs from an index; unknown IDs are ignored. */
     static final Set<String> DEPENDENCY_KEYS =
             Set.of("minecraft", "forge", "neoforge", "fabric-loader", "quilt-loader");
     /** Hosts that modpack file downloads may come from. */
@@ -144,7 +152,8 @@ final class ModrinthCatalog {
                         throw new IOException("Invalid Modrinth file entry");
                     }
                     files.add(new ModrinthFile(file.filename(), file.url(),
-                            file.hashes() == null ? null : file.hashes().sha1(), file.size(), file.primary()));
+                            file.hashes() == null ? null : file.hashes().sha1(),
+                            file.hashes() == null ? null : file.hashes().sha512(), file.size(), file.primary()));
                 }
             }
             versions.add(new ModrinthVersion(entry.id(), entry.version_number(), entry.version_type(),
@@ -200,11 +209,15 @@ final class ModrinthCatalog {
         try (var zip = new ZipFile(pack.toFile())) {
             ZipEntry entry = zip.getEntry("modrinth.index.json");
             if (entry == null) {
-                throw new IOException("Modrinth pack is missing modrinth.index.json");
+                throw new IOException("Modpack pack is missing modrinth.index.json");
             }
             MrpackIndex index;
             try (var input = zip.getInputStream(entry)) {
-                index = Metadata.parse(new String(input.readAllBytes(), StandardCharsets.UTF_8),
+                byte[] data = input.readNBytes(MAX_INDEX_BYTES + 1);
+                if (data.length > MAX_INDEX_BYTES) {
+                    throw new IOException("Modpack index is too large");
+                }
+                index = Metadata.parse(new String(data, StandardCharsets.UTF_8),
                         MrpackIndex.class, "modrinth.index.json");
             }
             return requireIndex(index);
@@ -213,7 +226,9 @@ final class ModrinthCatalog {
 
     /**
      * Validates a modpack index: format version, target game, file entry
-     * checksums and download URLs, and dependency IDs.
+     * checksums and download URLs, file paths and sizes, and the
+     * minecraft dependency. Unknown dependency IDs are ignored, not
+     * rejected, so packs built for future loaders keep installing.
      *
      * @param index the index to validate
      * @return the validated index
@@ -231,34 +246,43 @@ final class ModrinthCatalog {
                 || index.files() == null || index.dependencies() == null) {
             throw new IOException("Modpack index is missing its version ID, name, files, or dependencies");
         }
+        if (index.dependencies().get("minecraft") == null) {
+            throw new IOException("Modpack index is missing its minecraft dependency");
+        }
+        var paths = new HashSet<String>();
         for (MrpackFile file : index.files()) {
-            if (file == null || file.hashes() == null
+            if (file == null || file.path() == null || file.path().isEmpty()) {
+                throw new IOException("Modpack file entry has no path");
+            }
+            ArtifactStore.requirePath(file.path());
+            if (!paths.add(file.path())) {
+                throw new IOException("Duplicate modpack file path: " + file.path());
+            }
+            if (file.hashes() == null
                     || file.hashes().sha1() == null || file.hashes().sha512() == null) {
-                throw new IOException("Modpack file entry is missing its hashes: "
-                        + (file == null ? null : file.path()));
+                throw new IOException("Modpack file entry is missing its hashes: " + file.path());
             }
             if (!file.hashes().sha1().matches("[0-9a-fA-F]{40}")
                     || !file.hashes().sha512().matches("[0-9a-fA-F]{128}")) {
                 throw new IOException("Invalid modpack file checksum for " + file.path());
             }
-            if (needsOnClient(file) && file.downloads().isEmpty()) {
+            if (file.fileSize() == null || file.fileSize() < 0) {
+                throw new IOException("Invalid modpack file size: " + file.path());
+            }
+            if (neededOnClient(file, true) && file.downloads().isEmpty()) {
                 throw new IOException("Modpack file has no download URL: " + file.path());
             }
             for (String url : file.downloads()) {
                 requireDownloadHost(url);
             }
         }
-        for (String key : index.dependencies().keySet()) {
-            if (!DEPENDENCY_KEYS.contains(key)) {
-                throw new IOException("Unknown modpack dependency: " + key);
-            }
-        }
         return index;
     }
 
     /**
-     * Checks that a modpack download URL comes from a known content host.
-     * Loopback hosts are allowed, matching the artifact store rules.
+     * Checks that a modpack download URL is an HTTPS URL on a known content
+     * host. Loopback hosts (127.0.0.1 and localhost) are allowed, matching
+     * the artifact store rules.
      *
      * @param url the download URL
      * @throws IOException if the URL host is not allowed
@@ -270,19 +294,80 @@ final class ModrinthCatalog {
         } catch (IllegalArgumentException exception) {
             throw new IOException("Invalid modpack download URL", exception);
         }
+        if (!"https".equalsIgnoreCase(uri.getScheme()) && !isLoopback(uri)) {
+            throw new IOException("Modpack download URL must use HTTPS: " + url);
+        }
         String host = uri.getHost();
-        boolean loopback = "127.0.0.1".equals(host) || "localhost".equals(host)
-                || (host != null && host.startsWith("127."));
-        if (host == null || !loopback && !DOWNLOAD_HOSTS.contains(host)) {
+        if (host == null || (!isLoopback(uri) && !DOWNLOAD_HOSTS.contains(host.toLowerCase(Locale.ROOT)))) {
             throw new IOException("Modpack download host is not allowed: " + url);
         }
     }
 
     /**
+     * Checks whether the host is a loopback address: 127.0.0.1 or localhost.
+     * The dotted form is parsed as a real IPv4 address so that
+     * {@code 127.evil.com} is not mistaken for loopback.
+     *
+     * @param uri the URL
+     * @return whether the host is loopback
+     */
+    private static boolean isLoopback(URI uri) {
+        String host = uri.getHost();
+        if ("localhost".equals(host) || "127.0.0.1".equals(host)) {
+            return true;
+        }
+        if (host == null || !host.startsWith("127.")) {
+            return false;
+        }
+        String[] octets = host.split("\\.");
+        if (octets.length != 4) {
+            return false;
+        }
+        for (String octet : octets) {
+            if (octet.isEmpty() || octet.length() > 3) {
+                return false;
+            }
+            for (int i = 0; i < octet.length(); i++) {
+                char c = octet.charAt(i);
+                if (c < '0' || c > '9') {
+                    return false;
+                }
+            }
+            if (Integer.parseInt(octet) > 255) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /**
      * Installs a Modrinth modpack (.mrpack) into the game directory: reads
      * the pack index from the archive, downloads and verifies every file it
-     * lists, and applies the pack overrides. Files marked unsupported on the
-     * client are skipped.
+     * lists, and applies the pack overrides. Files marked unsupported on
+     * the client are skipped; optional files are installed by default.
+     *
+     * @param pack the .mrpack archive
+     * @param gameDirectory the game directory to install into
+     * @param listener notified with progress for each processed file
+     * @param includeOptionalFiles whether optional files are installed
+     * @return the installed file paths
+     * @throws IOException if the pack is invalid or a file cannot be verified
+     * @throws InterruptedException if the thread is interrupted
+     */
+    List<Path> installMrpack(Path pack, Path gameDirectory, Consumer<InstallProgress> listener,
+                             boolean includeOptionalFiles)
+            throws IOException, InterruptedException {
+        Objects.requireNonNull(pack, "pack");
+        Objects.requireNonNull(gameDirectory, "gameDirectory");
+        Objects.requireNonNull(listener, "listener");
+        MrpackIndex index = indexOf(pack);
+        return installFiles(index, pack, gameDirectory, listener, includeOptionalFiles);
+    }
+
+    /**
+     * Installs a Modrinth modpack (.mrpack) into the game directory: reads
+     * the pack index from the archive, downloads and verifies every file it
+     * lists, and applies the pack overrides.
      *
      * @param pack the .mrpack archive
      * @param gameDirectory the game directory to install into
@@ -293,11 +378,7 @@ final class ModrinthCatalog {
      */
     List<Path> installMrpack(Path pack, Path gameDirectory, Consumer<InstallProgress> listener)
             throws IOException, InterruptedException {
-        Objects.requireNonNull(pack, "pack");
-        Objects.requireNonNull(gameDirectory, "gameDirectory");
-        Objects.requireNonNull(listener, "listener");
-        MrpackIndex index = indexOf(pack);
-        return installFiles(index, pack, gameDirectory, listener);
+        return installMrpack(pack, gameDirectory, listener, true);
     }
 
     /**
@@ -308,32 +389,31 @@ final class ModrinthCatalog {
      * @param pack the .mrpack archive the index and overrides come from
      * @param gameDirectory the game directory to install into
      * @param listener notified with progress for each processed file
+     * @param includeOptionalFiles whether optional files are installed
      * @return the installed file paths
      * @throws IOException if a download or an override fails
      * @throws InterruptedException if the thread is interrupted
      */
     List<Path> installFiles(MrpackIndex index, Path pack, Path gameDirectory,
-                            Consumer<InstallProgress> listener) throws IOException, InterruptedException {
+                            Consumer<InstallProgress> listener, boolean includeOptionalFiles)
+            throws IOException, InterruptedException {
         Objects.requireNonNull(gameDirectory, "gameDirectory");
         Objects.requireNonNull(listener, "listener");
         var files = new ArrayList<MrpackFile>();
-        var downloads = new ArrayList<ArtifactStore.Download>();
         for (MrpackFile file : index.files()) {
-            if (!needsOnClient(file)) {
-                continue;
+            if (neededOnClient(file, includeOptionalFiles)) {
+                Path target = ArtifactStore.resolve(gameDirectory, file.path());
+                checkInsideDirectory(target, gameDirectory);
+                files.add(file);
             }
-            Path target = ArtifactStore.resolve(gameDirectory, file.path());
-            downloads.add(ArtifactStore.download(target, file.downloads().get(0),
-                    file.hashes().sha1(), file.fileSize()));
-            files.add(file);
         }
         Files.createDirectories(gameDirectory);
         try (var zip = new ZipFile(pack.toFile())) {
-            int total = downloads.size() + countOverrides(zip);
-            var installed = new ArrayList<Path>(total);
-            fetchAll(files, downloads, installed, listener, total);
-            applyOverrides(zip, gameDirectory, installed, listener, downloads.size(), total);
-            return List.copyOf(installed);
+            int total = files.size() + countOverrides(zip);
+            var installed = new ArrayList<Path>();
+            fetchAll(files, gameDirectory, installed, listener, total);
+            applyOverrides(zip, gameDirectory, installed, listener, files.size(), total);
+            return List.copyOf(new TreeSet<>(installed));
         }
     }
 
@@ -341,45 +421,54 @@ final class ModrinthCatalog {
      * Checks whether a modpack file is needed on the client.
      *
      * @param file the modpack file
-     * @return true unless the file is explicitly unsupported on the client
+     * @param includeOptionalFiles whether optional files are installed
+     * @return true if the file must be installed
      */
-    private static boolean needsOnClient(MrpackFile file) {
-        return file != null && (file.env() == null || !"unsupported".equals(file.env().client()));
+    private static boolean neededOnClient(MrpackFile file, boolean includeOptionalFiles) {
+        String client = file.env() == null ? null : file.env().client();
+        if ("unsupported".equals(client)) {
+            return false;
+        }
+        if (!includeOptionalFiles && "optional".equals(client)) {
+            return false;
+        }
+        return true;
     }
 
     /**
-     * Downloads all modpack files in parallel, verifying the SHA-512 of each
-     * one on the completing thread and reporting progress in completion order.
+     * Fetches the modpack files in parallel, verifying the SHA-512 of each
+     * one on the completing thread, trying every download mirror.
      *
-     * @param files the modpack files, aligned with the downloads
-     * @param downloads the downloads to run
+     * @param files the modpack files to install
+     * @param gameDirectory the directory targets are resolved against
      * @param installed the list to append the installed paths to
-     * @param listener notified with progress for each downloaded file
+     * @param listener notified with progress for each installed file
      * @param total the total number of files the installation processes
-     * @throws IOException if a download fails
+     * @throws IOException if a download or verification fails
      * @throws InterruptedException if the thread is interrupted
      */
-    private void fetchAll(List<MrpackFile> files, List<ArtifactStore.Download> downloads,
-                          List<Path> installed, Consumer<InstallProgress> listener, int total)
+    private void fetchAll(List<MrpackFile> files, Path gameDirectory, List<Path> installed,
+                          Consumer<InstallProgress> listener, int total)
             throws IOException, InterruptedException {
         var executor = Executors.newFixedThreadPool(PARALLEL_DOWNLOADS);
         try {
             var completed = new ExecutorCompletionService<FetchResult>(executor);
-            for (int i = 0; i < downloads.size(); i++) {
-                MrpackFile file = files.get(i);
-                ArtifactStore.Download download = downloads.get(i);
-                completed.submit(() -> new FetchResult(file, download, store.ensure(download)));
+            for (MrpackFile file : files) {
+                completed.submit(() -> fetchFile(file, gameDirectory));
             }
-            for (int i = 1; i <= downloads.size(); i++) {
+            for (int i = 1; i <= files.size(); i++) {
                 FetchResult result = completed.take().get();
-                verifySha512(result);
-                installed.add(result.download().target());
-                listener.accept(new InstallProgress(i, total, result.download().target(), result.downloaded()));
+                installed.add(result.target());
+                listener.accept(new InstallProgress(i, total, result.target(), result.downloaded()));
             }
         } catch (ExecutionException exception) {
             Throwable cause = exception.getCause();
             if (cause instanceof IOException failure) {
                 throw failure;
+            }
+            if (cause instanceof InterruptedException) {
+                Thread.currentThread().interrupt();
+                throw (InterruptedException) cause;
             }
             throw new IOException("Failed to download modpack files", cause);
         } finally {
@@ -388,19 +477,52 @@ final class ModrinthCatalog {
     }
 
     /**
-     * Checks a downloaded modpack file against its SHA-512. A mismatch
-     * removes the file so that a retry re-downloads it.
+     * Fetches one modpack file, trying each download URL in order until
+     * one downloads and verifies.
      *
-     * @param result the completed download with its modpack file
+     * @param file the modpack file
+     * @param gameDirectory the directory targets are resolved against
+     * @return the result of the fetch
+     * @throws IOException if no download URL works
+     * @throws InterruptedException if the thread is interrupted
+     */
+    private FetchResult fetchFile(MrpackFile file, Path gameDirectory)
+            throws IOException, InterruptedException {
+        Path target = ArtifactStore.resolve(gameDirectory, file.path());
+        IOException failure = null;
+        for (String url : file.downloads()) {
+            ArtifactStore.Download download = ArtifactStore.download(target, url,
+                    file.hashes().sha1(), file.fileSize());
+            try {
+                if (!store.matches(target, download)) {
+                    store.fetch(download, (tempFile, response) -> verifySha512(tempFile, file));
+                    return new FetchResult(file, target, true);
+                }
+                if (!ArtifactStore.hash(target, "SHA-512").equalsIgnoreCase(file.hashes().sha512())) {
+                    Files.deleteIfExists(target);
+                    store.fetch(download, (tempFile, response) -> verifySha512(tempFile, file));
+                    return new FetchResult(file, target, true);
+                }
+                return new FetchResult(file, target, false);
+            } catch (IOException exception) {
+                failure = exception;
+            }
+        }
+        throw failure == null ? new IOException("No download URL for " + target) : failure;
+    }
+
+    /**
+     * Checks a downloaded temp file against the SHA-512 of the modpack
+     * file entry.
+     *
+     * @param file the downloaded temp file
+     * @param entry the modpack file entry with the expected checksum
      * @throws IOException if the checksum does not match
      */
-    private static void verifySha512(FetchResult result) throws IOException {
-        Path target = result.download().target();
-        if (ArtifactStore.hash(target, "SHA-512").equalsIgnoreCase(result.file().hashes().sha512())) {
-            return;
+    private static void verifySha512(Path file, MrpackFile entry) throws IOException {
+        if (!ArtifactStore.hash(file, "SHA-512").equalsIgnoreCase(entry.hashes().sha512())) {
+            throw new IOException("SHA-512 mismatch for " + file);
         }
-        Files.deleteIfExists(target);
-        throw new IOException("SHA-512 mismatch for " + target);
     }
 
     /**
@@ -418,6 +540,9 @@ final class ModrinthCatalog {
             String name = entry.getName();
             if (!entry.isDirectory() && (name.startsWith("overrides/") || name.startsWith("client-overrides/"))) {
                 count++;
+                if (count > MAX_OVERRIDE_FILES) {
+                    throw new IOException("Modpack overrides contain too many files");
+                }
             }
         }
         return count;
@@ -439,6 +564,7 @@ final class ModrinthCatalog {
                                        Consumer<InstallProgress> listener, int completed, int total)
             throws IOException {
         int next = completed;
+        long remaining = MAX_OVERRIDE_BYTES;
         for (String prefix : List.of("overrides", "client-overrides")) {
             String entryPrefix = prefix + "/";
             var entries = zip.entries();
@@ -448,9 +574,22 @@ final class ModrinthCatalog {
                 if (!entry.isDirectory() && name.startsWith(entryPrefix)) {
                     next++;
                     Path target = ArtifactStore.resolve(directory, name.substring(entryPrefix.length()));
-                    Files.createDirectories(target.getParent());
-                    try (var input = zip.getInputStream(entry)) {
-                        Files.copy(input, target, StandardCopyOption.REPLACE_EXISTING);
+                    checkInsideDirectory(target, directory);
+                    // writing through a leaf symlink would escape the game directory — replace it
+                    if (Files.isSymbolicLink(target)) {
+                        Files.deleteIfExists(target);
+                    }
+                    try (var input = zip.getInputStream(entry);
+                         var output = Files.newOutputStream(target)) {
+                        byte[] buffer = new byte[32 * 1024];
+                        int read;
+                        while ((read = input.read(buffer)) != -1) {
+                            if (read > remaining) {
+                                throw new IOException("Modpack overrides exceed their size limit");
+                            }
+                            remaining -= read;
+                            output.write(buffer, 0, read);
+                        }
                     }
                     installed.add(target);
                     listener.accept(new InstallProgress(next, total, target, false));
@@ -460,13 +599,32 @@ final class ModrinthCatalog {
     }
 
     /**
+     * Checks that creating the parent directories of the target stays
+     * inside the game directory root.
+     *
+     * @param target the target path
+     * @param directory the game directory root
+     * @throws IOException if the target escapes the directory
+     */
+    private static void checkInsideDirectory(Path target, Path directory) throws IOException {
+        Path parent = target.getParent();
+        if (parent == null) {
+            return;
+        }
+        Files.createDirectories(parent);
+        if (!parent.toRealPath().startsWith(directory.toRealPath())) {
+            throw new IOException("Modpack file escapes the game directory: " + target);
+        }
+    }
+
+    /**
      * The result of fetching one modpack file.
      *
      * @param file the modpack file the download belongs to
-     * @param download the download that ran
+     * @param target the installed target path
      * @param downloaded whether the file was downloaded (true) or already present (false)
      */
-    private record FetchResult(MrpackFile file, ArtifactStore.Download download, boolean downloaded) {
+    private record FetchResult(MrpackFile file, Path target, boolean downloaded) {
     }
 
     /**
@@ -518,8 +676,9 @@ final class ModrinthCatalog {
      * The hashes of a Modrinth file.
      *
      * @param sha1 the SHA-1 hash
+     * @param sha512 the SHA-512 hash
      */
-    record HashesJson(String sha1) {
+    record HashesJson(String sha1, String sha512) {
     }
 
 }

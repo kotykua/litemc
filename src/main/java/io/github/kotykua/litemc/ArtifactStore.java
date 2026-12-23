@@ -130,14 +130,15 @@ final class ArtifactStore {
      * based on its length.
      *
      * @param checksum the hex checksum
-     * @return the algorithm name (MD5, SHA-1, or SHA-256)
-     * @throws IOException if the checksum length is not 32, 40, or 64
+     * @return the algorithm name (MD5, SHA-1, SHA-256, or SHA-512)
+     * @throws IOException if the checksum length is not 32, 40, 64, or 128
      */
     private static String algorithm(String checksum) throws IOException {
         return switch (checksum.length()) {
             case 32 -> "MD5";
             case 40 -> "SHA-1";
             case 64 -> "SHA-256";
+            case 128 -> "SHA-512";
             default -> throw new IOException("Unsupported checksum length: " + checksum.length());
         };
     }
@@ -177,6 +178,19 @@ final class ArtifactStore {
      * @throws IOException if the path is invalid
      */
     static Path resolve(Path root, String name) throws IOException {
+        requirePath(name);
+        return root.resolve(name);
+    }
+
+    /**
+     * Validates a relative path from metadata: it must not be null or
+     * contain backslashes, colons, or absolute prefixes, and it must not
+     * contain empty, ".", or ".." segments.
+     *
+     * @param name the relative path from metadata
+     * @throws IOException if the path is invalid
+     */
+    static void requirePath(String name) throws IOException {
         if (name == null || name.contains("\\") || name.contains(":") || name.indexOf(0) >= 0) {
             throw new IOException("Invalid Minecraft file path: " + name);
         }
@@ -185,28 +199,30 @@ final class ArtifactStore {
                 throw new IOException("Invalid Minecraft file path: " + name);
             }
         }
-        return root.resolve(name);
     }
 
     /**
-     * Describes a SHA-1-verified download.
+     * Describes a download with a required checksum: SHA-1, SHA-256, or
+     * SHA-512.
      *
      * @param target where the file is stored
      * @param url the download URL (HTTPS or loopback HTTP)
-     * @param sha1 the SHA-1 checksum
+     * @param checksum the required checksum
      * @param size the expected size, or null
      * @return the download description
-     * @throws IOException if the URL or checksum is invalid
+     * @throws IOException if the URL, checksum, or size is invalid
      */
-    static Download download(Path target, String url, String sha1, Long size) throws IOException {
-        if (sha1 == null || !sha1.matches("[0-9a-fA-F]{40}")) {
+    static Download download(Path target, String url, String checksum, Long size) throws IOException {
+        if (checksum == null || !(checksum.matches("[0-9a-fA-F]{40}")
+                || checksum.matches("[0-9a-fA-F]{64}") || checksum.matches("[0-9a-fA-F]{128}"))) {
             throw new IOException("Invalid download checksum or size for " + target);
         }
-        return artifact(target, url, sha1, size);
+        return artifact(target, url, checksum, size);
     }
 
     /**
-     * Describes a download with an optional MD5, SHA-1, or SHA-256 checksum.
+     * Describes a download with an optional MD5, SHA-1, SHA-256, or SHA-512
+     * checksum.
      *
      * @param target where the file is stored
      * @param url the download URL (HTTPS or loopback HTTP)
@@ -216,7 +232,7 @@ final class ArtifactStore {
      * @throws IOException if the URL, checksum, or size is invalid
      */
     static Download artifact(Path target, String url, String checksum, Long size) throws IOException {
-        if ((checksum != null && !checksum.matches("[0-9a-fA-F]{32}|[0-9a-fA-F]{40}|[0-9a-fA-F]{64}")) || (size != null && size < 0)) {
+        if ((checksum != null && !checksum.matches("[0-9a-fA-F]{32}|[0-9a-fA-F]{40}|[0-9a-fA-F]{64}|[0-9a-fA-F]{128}")) || (size != null && size < 0)) {
             throw new IOException("Invalid download checksum or size for " + target);
         }
         URI uri;
