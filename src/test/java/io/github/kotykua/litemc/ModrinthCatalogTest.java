@@ -515,7 +515,7 @@ class ModrinthCatalogTest {
 
         IOException failure = assertThrows(IOException.class,
                 () -> catalog.installMrpack(packFile, cache.resolve("game"), progress -> {}));
-        assertTrue(failure.getMessage().contains("Modpack download host is not allowed"));
+        assertTrue(failure.getMessage().contains("Download host is not allowed"));
     }
 
     @Test

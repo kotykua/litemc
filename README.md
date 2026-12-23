@@ -38,6 +38,7 @@ executable, just a small library for *your* launcher.
 - 🔌 **Mod loaders** — Forge, NeoForge, Fabric, Quilt, and LiteLoader via their official metadata APIs and installers.
 - 🌫️ **OptiFine** — build discovery via BMCLAPI with server-checksum verification and installer JAR validation; local installer JARs work too.
 - 🧩 **Modrinth content** — mods, resource packs, data packs, shaders, and modpacks installed into the right game-folder automatically.
+- 🧩 **CurseForge content** — mods, modpacks, resource packs, shaders, worlds, and data packs installed into the right game-folder automatically.
 - ☕ **JDK management** — fetch Eclipse Temurin JDKs from Adoptium, either a specific major version or the one a game version requires.
 - 🔐 **Microsoft accounts** — browser sign-in (OAuth 2.0 + PKCE), Xbox Live/XSTS token exchange, persisted accounts with token refresh.
 - 🎮 **Client launch** — offline nickname or online account; `LaunchOptions` controls heap size, window resolution, and extra JVM flags.
@@ -212,7 +213,38 @@ The pack archive is cached at `cache/modpacks/<versionId>/` and reused when it a
 | `resourcepack` | `resourcepacks/` |
 | `datapack` | `datapacks/` |
 | `shader` | `shaderpacks/` |
-| `modpack` | `modpacks/` (or the game directory when a .mrpack is installed)
+| `modpack` | `modpacks/` (or the game directory when a .mrpack is installed) |
+
+### 🧩 CurseForge content
+
+CurseForge requires an API key from [console.curseforge.com](https://console.curseforge.com/):
+
+```java
+// The second constructor argument is the CurseForge API key.
+var launcher = new MinecraftLauncher(Path.of("launcher-data", "cache"), "YOUR_CURSEFORGE_API_KEY");
+
+// Browse projects of a class:
+List<CurseForgeProject> mods = launcher.curseForgeProjects("mod");
+
+// Inspect files compatible with a game version:
+List<CurseForgeFile> files = launcher.curseForgeFiles("mod", "jei", "1.20.1");
+
+// Install the files into the game directory class folder:
+List<Path> installed = launcher.installCurseForge("mod", "jei", "1.20.1",
+        Path.of("instances", "jei"));
+```
+
+| Class | Game folder |
+|---|---|
+| `mod` | `mods/` |
+| `modpack` | `modpacks/` |
+| `resourcepack` | `resourcepacks/` |
+| `shader` | `shaderpacks/` |
+| `world` | `worlds/` |
+| `datapack` | `datapacks/` |
+
+Files are verified by their SHA-1 (or MD5 where SHA-1 is absent) checksums; server packs and files that
+do not support the requested game version are skipped.
 
 ### 🔐 Microsoft accounts
 
@@ -271,7 +303,7 @@ All public classes live in `io.github.kotykua.litemc`.
 
 | Class | Purpose |
 |---|---|
-| `MinecraftLauncher` | Entry point: version catalog, installation, loaders, OptiFine, Modrinth, JDKs, Microsoft sign-in |
+| `MinecraftLauncher` | Entry point: version catalog, installation, loaders, OptiFine, Modrinth, CurseForge, JDKs, Microsoft sign-in |
 | `Installation` | A prepared client in its own game directory — `launch(options, nickname)` or `launch(options, account)` |
 | `LaunchOptions` (+ `Resolution`) | Java executable, max heap (MiB), optional resolution, extra JVM arguments |
 | `VersionCatalog` | `latestRelease()`, `latestSnapshot()`, `versions()`, `require(id)` |
@@ -279,6 +311,7 @@ All public classes live in `io.github.kotykua.litemc`.
 | `Loader` | `FORGE`, `NEOFORGE`, `FABRIC`, `QUILT`, `LITELOADER` |
 | `OptiFineVersion` | BMCLAPI build descriptor; `isPreview()` |
 | `ModrinthProject` / `ModrinthVersion` / `ModrinthFile` | Modrinth projects, versions, and their files |
+| `CurseForgeProject` / `CurseForgeFile` | CurseForge projects and their downloadable files |
 | `MicrosoftAccount` / `MicrosoftLoginProgress` | Sign-in, `save` / `load` / `refresh`; login stages |
 | `InstallProgress` | Per-file progress: `completed()`, `total()`, `file()`, `downloaded()` |
 

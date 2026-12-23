@@ -288,18 +288,31 @@ final class ModrinthCatalog {
      * @throws IOException if the URL host is not allowed
      */
     static void requireDownloadHost(String url) throws IOException {
+        requireDownloadHost(url, DOWNLOAD_HOSTS);
+    }
+
+    /**
+     * Checks that a download URL is an HTTPS URL on a known content host.
+     * Loopback hosts (127.0.0.1 and localhost) are allowed, matching
+     * the artifact store rules.
+     *
+     * @param url the download URL
+     * @param hosts the allowed content hosts
+     * @throws IOException if the URL host is not allowed
+     */
+    static void requireDownloadHost(String url, Set<String> hosts) throws IOException {
         URI uri;
         try {
             uri = URI.create(Metadata.required(url, "download URL"));
         } catch (IllegalArgumentException exception) {
-            throw new IOException("Invalid modpack download URL", exception);
+            throw new IOException("Invalid download URL", exception);
         }
         if (!"https".equalsIgnoreCase(uri.getScheme()) && !isLoopback(uri)) {
-            throw new IOException("Modpack download URL must use HTTPS: " + url);
+            throw new IOException("Download URL must use HTTPS: " + url);
         }
         String host = uri.getHost();
-        if (host == null || (!isLoopback(uri) && !DOWNLOAD_HOSTS.contains(host.toLowerCase(Locale.ROOT)))) {
-            throw new IOException("Modpack download host is not allowed: " + url);
+        if (host == null || (!isLoopback(uri) && !hosts.contains(host.toLowerCase(Locale.ROOT)))) {
+            throw new IOException("Download host is not allowed: " + url);
         }
     }
 
