@@ -196,7 +196,7 @@ List<Path> files = launcher.installModrinth("mod", "sodium", "1.20.1",
         Path.of("instances", "sodium"));
 // Встановлення модпака (.mrpack). Залежність minecraft модпаку
 // повинна відповідати запитаній версії; заявлені лоадери
-// встановлюються, а файли модпаку та оверсії
+// встановлюються, а файли модпаку та перезапису (overrides)
 // розміщуються в ігрову теку.
 ModpackInstallation pack = launcher.installModpack("my-pack", "1.20.1",
         Path.of("instances", "my-pack"));
@@ -212,7 +212,7 @@ List<Path> files = pack.files();
 | `resourcepack` | `resourcepacks/` |
 | `datapack` | `datapacks/` |
 | `shader` | `shaderpacks/` |
-| `modpack` | `modpacks/` |
+| `modpack` | `modpacks/` (or the game directory when a .mrpack is installed)
 
 ### 🔐 Акаунти Microsoft
 

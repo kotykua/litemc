@@ -985,7 +985,7 @@ class MinecraftLauncherTest {
     }
 
     @Test
-    void installModpackRejectsUnknownDependency() throws Exception {
+    void installModpackIgnoresUnknownDependency() throws Exception {
         startServer();
         serveVanilla();
         var index = Map.of(
@@ -1006,9 +1006,35 @@ class MinecraftLauncherTest {
         routes.put("/modrinth/project/pack/version", json(List.of(version)));
 
         var launcher = modrinthLauncher(temp.resolve("cache"));
+        ModpackInstallation installed = launcher.installModpack("pack", "test", temp.resolve("game"));
+        assertEquals(new VersionInfo("test", "release", 17), installed.installation().version());
+    }
+
+    @Test
+    void installModpackRejectsMultipleLoaderDependencies() throws Exception {
+        startServer();
+        serveVanilla();
+        var index = Map.of(
+                "formatVersion", 1,
+                "game", "minecraft",
+                "versionId", "packid",
+                "name", "Test Pack",
+                "files", List.of(),
+                "dependencies", Map.of("minecraft", "test", "forge", "1.0", "quilt-loader", "0.1"));
+        byte[] pack = mrpackZip(new Gson().toJson(index), Map.of());
+        file("/files/pack.mrpack", pack);
+        var version = Map.of("id", "P1", "version_number", "1.0", "version_type", "release",
+                "game_versions", List.of("test"), "loaders", List.of(),
+                "files", List.of(Map.of("filename", "pack.mrpack",
+                        "url", base.resolve("files/pack.mrpack").toString(),
+                        "hashes", Map.of("sha1", sha1(pack)),
+                        "size", pack.length, "primary", true)));
+        routes.put("/modrinth/project/pack/version", json(List.of(version)));
+
+        var launcher = modrinthLauncher(temp.resolve("cache"));
         IOException failure = assertThrows(IOException.class,
                 () -> launcher.installModpack("pack", "test", temp.resolve("game")));
-        assertTrue(failure.getMessage().contains("Unknown modpack dependency: unknown-loader"));
+        assertTrue(failure.getMessage().contains("more than one loader dependency"));
     }
 
     @Test
