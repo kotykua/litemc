@@ -194,7 +194,17 @@ List<ModrinthVersion> versions = launcher.modrinthVersions("sodium", "1.20.1");
 // Встановлення найновішої збірки з release-каналу в ігрову теку:
 List<Path> files = launcher.installModrinth("mod", "sodium", "1.20.1",
         Path.of("instances", "sodium"));
+// Встановлення модпака (.mrpack). Залежність minecraft модпаку
+// повинна відповідати запитаній версії; заявлені лоадери
+// встановлюються, а файли модпаку та оверсії
+// розміщуються в ігрову теку.
+ModpackInstallation pack = launcher.installModpack("my-pack", "1.20.1",
+        Path.of("instances", "my-pack"));
+Installation game = pack.installation();
+List<Path> files = pack.files();
 ```
+
+Архів модпаку зберігається в `cache/modpacks/<versionId>/` і використовується повторно, якщо він уже відповідає.
 
 | Категорія | Тека гри |
 |---|---|
