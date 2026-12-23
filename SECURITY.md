@@ -1,47 +1,47 @@
-# Політика безпеки
+# Security Policy
 
-## Повідомлення про вразливості
+## Reporting a Vulnerability
 
-Ми серйозно ставимося до безпеки цього проєкту. Якщо ви виявили вразливість системи безпеки, будь ласка, повідомте про неї відповідальним способом.
+We take the security of this project seriously. If you discover a security vulnerability, please report it responsibly.
 
-### Як повідомити
+### How to Report
 
-**Якщо ви виявили вразливість безпеки, БУДЬ ЛАСКА, НЕ створюйте публічне Issue.**
+**For security vulnerabilities, please DO NOT open a public issue.**
 
-Натомість повідомте про вразливість за допомогою такого способу:
+Instead, please report security vulnerabilities through the following method:
 
-1. **Приватне повідомлення про вразливість**
-   - Перейдіть на сторінку [Security](https://github.com/kotykua/litemc/security).
-   - Виберіть «Report a vulnerability».
-   - Надайте детальну інформацію про виявлену вразливість.
+1. **Private Vulnerability Reporting**
+   - Go to the [Security](https://github.com/kotykua/litemc/security) page.
+   - Click "Report a vulnerability".
+   - Provide detailed information about the vulnerability.
 
-### Що потрібно вказати
+### What to Include
 
-Будь ласка, додайте до свого повідомлення таку інформацію:
-- Опис вразливості.
-- Кроки для відтворення проблеми.
-- Потенційний вплив.
-- Запропоноване виправлення (якщо є).
+Please include the following information in your report:
+- Description of the vulnerability.
+- Steps to reproduce the issue.
+- Potential impact.
+- Suggested fix (if you have one).
 
-## Підтримувані версії
+## Supported Versions
 
-| Версія | Підтримується |
+| Version | Supported |
 | ------- | --------- |
-| остання | ✅ Так |
-| старіші | ❌ Ні |
+| latest  | ✅ Yes |
+| older   | ❌ No |
 
-## Рекомендації з безпеки
+## Security Best Practices
 
-Під час внесення змін до цього проєкту:
-- Ніколи не додавайте до репозиторію конфіденційні дані (API-ключі, паролі, токени).
-- Регулярно оновлюйте залежності.
-- Дотримуйтеся практик безпечного програмування.
-- Своєчасно перевіряйте сповіщення та PR від Dependabot.
+When contributing to this project:
+- Never commit secrets (API keys, passwords, tokens).
+- Keep dependencies up to date.
+- Follow secure coding practices.
+- Review Dependabot alerts and PRs promptly.
 
-## Запитання?
+## Questions?
 
-Якщо у вас є запитання щодо цієї політики безпеки, будь ласка, створіть обговорення або зверніться до супроводжувачів проєкту.
+If you have questions about this security policy, please open a discussion or contact the project maintainers.
 
 ---
 
-Дякуємо, що допомагаєте підтримувати безпеку цього проєкту! 🔒
+Thank you for helping keep this project secure! 🔒
