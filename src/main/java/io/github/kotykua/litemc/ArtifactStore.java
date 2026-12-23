@@ -16,6 +16,7 @@ import java.security.NoSuchAlgorithmException;
 import java.time.Duration;
 import java.util.HexFormat;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 
 /**
@@ -275,8 +276,22 @@ final class ArtifactStore {
      * @throws IOException if the request fails or returns a non-200 status
      */
     String readText(URI uri) throws IOException, InterruptedException {
-        var request = HttpRequest.newBuilder(uri).timeout(Duration.ofSeconds(20)).build();
-        var response = http.send(request, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+        return readText(uri, Map.of());
+    }
+
+    /**
+     * Downloads a small text document, sending the given headers with the
+     * request, and returns it.
+     *
+     * @param uri the document URL
+     * @param headers the request headers
+     * @return the response body
+     * @throws IOException if the request fails or returns a non-200 status
+     */
+    String readText(URI uri, Map<String, String> headers) throws IOException, InterruptedException {
+        var builder = HttpRequest.newBuilder(uri).timeout(Duration.ofSeconds(20));
+        headers.forEach(builder::header);
+        var response = http.send(builder.build(), HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
         if (response.statusCode() != 200) {
             throw new HttpFailure(uri, response.statusCode());
         }
@@ -292,11 +307,24 @@ final class ArtifactStore {
      * @throws IOException if the download fails
      */
     boolean ensure(Download download) throws IOException, InterruptedException {
+        return ensure(download, Map.of());
+    }
+
+    /**
+     * Ensures the download's target file exists and matches, downloading it
+     * with the given request headers if needed.
+     *
+     * @param download the download to ensure
+     * @param headers the request headers
+     * @return whether the file was downloaded (false if it was already present)
+     * @throws IOException if the download fails
+     */
+    boolean ensure(Download download, Map<String, String> headers) throws IOException, InterruptedException {
         Path target = download.target();
         if (matches(target, download)) {
             return false;
         }
-        fetch(download, (file, response) -> {
+        fetch(download, headers, (file, response) -> {
         });
         return true;
     }
@@ -310,9 +338,26 @@ final class ArtifactStore {
      * @throws IOException if the download fails after all attempts
      */
     void fetch(Download download, DownloadVerification verification) throws IOException, InterruptedException {
+        fetch(download, Map.of(), verification);
+    }
+
+    /**
+     * Downloads a file, sending the given request headers, verifying its
+     * checksum and size and retrying transient failures, then moves it
+     * atomically onto the target.
+     *
+     * @param download the download to fetch
+     * @param headers the request headers
+     * @param verification an extra check run on the downloaded file before it is moved
+     * @throws IOException if the download fails after all attempts
+     */
+    void fetch(Download download, Map<String, String> headers, DownloadVerification verification)
+            throws IOException, InterruptedException {
         Path target = download.target();
         Files.createDirectories(target.getParent());
-        var request = HttpRequest.newBuilder(download.uri()).timeout(Duration.ofMinutes(2)).build();
+        var builder = HttpRequest.newBuilder(download.uri()).timeout(Duration.ofMinutes(2));
+        headers.forEach(builder::header);
+        var request = builder.build();
         for (int attempt = 1; ; attempt++) {
             Path temp = Files.createTempFile(target.getParent(), "litemc-", ".part");
             try {

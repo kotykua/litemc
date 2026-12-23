@@ -15,8 +15,8 @@ import java.util.function.Consumer;
 
 /**
  * Entry point of the LiteMC library: provides Minecraft version catalogs,
- * version info, installation of versions, loaders, OptiFine, Modrinth mods,
- * JDKs, and Microsoft account login.
+ * version info, installation of versions, loaders, OptiFine, Modrinth and
+ * CurseForge content, JDKs, and Microsoft account login.
  */
 public final class MinecraftLauncher {
     /** The Mojang version manifest URL. */
@@ -32,6 +32,7 @@ public final class MinecraftLauncher {
     private final LoaderCatalog loaders;
     private final OptiFineCatalog optiFine;
     private final ModrinthCatalog modrinth;
+    private final CurseForgeCatalog curseForge;
     private final ThirdPartyInstaller thirdParty;
     private final JdkCatalog jdkCatalog;
     private final JdkInstaller jdkInstaller;
@@ -47,7 +48,22 @@ public final class MinecraftLauncher {
     public MinecraftLauncher(Path cacheDirectory) {
         this(cacheDirectory, MANIFEST, OBJECTS, Platform.current(),
                 LoaderCatalog.defaultEndpoints(), OptiFineCatalog.BMCLAPI,
-                URI.create(JdkCatalog.ADOPTIUM_LATEST), ModrinthCatalog.API);
+                URI.create(JdkCatalog.ADOPTIUM_LATEST), ModrinthCatalog.API,
+                CurseForgeCatalog.API, null);
+    }
+
+    /**
+     * Creates a launcher that uses the public endpoints and the given
+     * CurseForge API key, issued from the CurseForge developer console.
+     *
+     * @param cacheDirectory the cache directory
+     * @param curseforgeApiKey the CurseForge API key
+     */
+    public MinecraftLauncher(Path cacheDirectory, String curseforgeApiKey) {
+        this(cacheDirectory, MANIFEST, OBJECTS, Platform.current(),
+                LoaderCatalog.defaultEndpoints(), OptiFineCatalog.BMCLAPI,
+                URI.create(JdkCatalog.ADOPTIUM_LATEST), ModrinthCatalog.API,
+                CurseForgeCatalog.API, curseforgeApiKey);
     }
 
     /**
@@ -61,9 +77,12 @@ public final class MinecraftLauncher {
      * @param optiFineApi the OptiFine API endpoint
      * @param adoptiumApi the Adoptium API endpoint
      * @param modrinthApi the Modrinth API endpoint
+     * @param curseforgeApi the CurseForge API endpoint
+     * @param curseforgeApiKey the CurseForge API key
      */
     MinecraftLauncher(Path cacheDirectory, URI manifestUri, URI assetsUri, Platform platform,
-                      Map<Loader, URI> loaderEndpoints, URI optiFineApi, URI adoptiumApi, URI modrinthApi) {
+                      Map<Loader, URI> loaderEndpoints, URI optiFineApi, URI adoptiumApi, URI modrinthApi,
+                      URI curseforgeApi, String curseforgeApiKey) {
         this.cacheDirectory = Objects.requireNonNull(cacheDirectory, "cacheDirectory").toAbsolutePath().normalize();
         this.manifestUri = manifestUri;
         this.store = new ArtifactStore(HttpClient.newBuilder()
@@ -78,6 +97,8 @@ public final class MinecraftLauncher {
         this.thirdParty = new ThirdPartyInstaller(store, installer);
         this.jdkCatalog = new JdkCatalog(store, adoptiumApi);
         this.jdkInstaller = new JdkInstaller(this.cacheDirectory, store);
+        this.curseForge = new CurseForgeCatalog(store,
+                Objects.requireNonNull(curseforgeApi, "curseforgeApi"), curseforgeApiKey);
     }
 
     /**
@@ -90,7 +111,8 @@ public final class MinecraftLauncher {
      */
     MinecraftLauncher(Path cacheDirectory, URI manifestUri, URI assetsUri, Platform platform) {
         this(cacheDirectory, manifestUri, assetsUri, platform, LoaderCatalog.defaultEndpoints(),
-                OptiFineCatalog.BMCLAPI, URI.create(JdkCatalog.ADOPTIUM_LATEST), ModrinthCatalog.API);
+                OptiFineCatalog.BMCLAPI, URI.create(JdkCatalog.ADOPTIUM_LATEST), ModrinthCatalog.API,
+                CurseForgeCatalog.API, null);
     }
 
     /**
@@ -106,7 +128,8 @@ public final class MinecraftLauncher {
     MinecraftLauncher(Path cacheDirectory, URI manifestUri, URI assetsUri, Platform platform,
                       Map<Loader, URI> loaderEndpoints, URI optiFineApi) {
         this(cacheDirectory, manifestUri, assetsUri, platform, loaderEndpoints, optiFineApi,
-                URI.create(JdkCatalog.ADOPTIUM_LATEST), ModrinthCatalog.API);
+                URI.create(JdkCatalog.ADOPTIUM_LATEST), ModrinthCatalog.API,
+                CurseForgeCatalog.API, null);
     }
 
     /**
@@ -462,6 +485,94 @@ public final class MinecraftLauncher {
             throw new IOException("Modrinth version " + version.id() + " of " + projectSlug + " has no files");
         }
         return modrinth.install(validCategory, version, directory, listener);
+    }
+
+    /**
+     * Lists CurseForge projects of the given class.
+     *
+     * @param category the class ({@code mod}, {@code modpack}, {@code resourcepack},
+     * {@code shader}, {@code world}, or {@code datapack})
+     * @return the projects
+     * @throws IOException if the search request fails
+     * @throws InterruptedException if the thread is interrupted
+     */
+    public List<CurseForgeProject> curseForgeProjects(String category) throws IOException, InterruptedException {
+        Objects.requireNonNull(category, "category");
+        return curseForge.projects(CurseForgeCatalog.requireCategory(category));
+    }
+
+    /**
+     * Lists files of a CurseForge project that support the given game version.
+     * Files with no declared game versions (e.g. modpack contents) are kept.
+     *
+     * @param category the class of the project
+     * @param projectSlug the project slug
+     * @param minecraftVersion the Minecraft version
+     * @return the matching files
+     * @throws IOException if the project or its files cannot be found
+     * @throws InterruptedException if the thread is interrupted
+     */
+    public List<CurseForgeFile> curseForgeFiles(String category, String projectSlug, String minecraftVersion)
+            throws IOException, InterruptedException {
+        Objects.requireNonNull(category, "category");
+        Objects.requireNonNull(projectSlug, "projectSlug");
+        Objects.requireNonNull(minecraftVersion, "minecraftVersion");
+        return curseForge.files(CurseForgeCatalog.requireCategory(category), projectSlug, minecraftVersion);
+    }
+
+    /**
+     * Installs the files of a CurseForge project for the given game version
+     * into the game directory class folder ({@code mods}, {@code modpacks},
+     * {@code resourcepacks}, {@code shaderpacks}, {@code worlds}, or
+     * {@code datapacks}).
+     *
+     * @param category the class of the project
+     * @param projectSlug the project slug
+     * @param minecraftVersion the Minecraft version
+     * @param gameDirectory the game directory to install into
+     * @return the installed file paths
+     * @throws IOException if no matching files exist or installation fails
+     * @throws InterruptedException if the thread is interrupted
+     */
+    public List<Path> installCurseForge(String category, String projectSlug, String minecraftVersion,
+                                        Path gameDirectory)
+            throws IOException, InterruptedException {
+        return installCurseForge(category, projectSlug, minecraftVersion, gameDirectory, progress -> {
+        });
+    }
+
+    /**
+     * Installs the files of a CurseForge project into the game directory,
+     * reporting progress through the listener.
+     *
+     * @param category the class of the project
+     * @param projectSlug the project slug
+     * @param minecraftVersion the Minecraft version
+     * @param gameDirectory the game directory to install into
+     * @param listener receives progress for each downloaded file
+     * @return the installed file paths
+     * @throws IOException if no matching files exist or installation fails
+     * @throws InterruptedException if the thread is interrupted
+     */
+    public List<Path> installCurseForge(String category, String projectSlug, String minecraftVersion,
+                                        Path gameDirectory, Consumer<InstallProgress> listener)
+            throws IOException, InterruptedException {
+        Objects.requireNonNull(category, "category");
+        Objects.requireNonNull(projectSlug, "projectSlug");
+        Objects.requireNonNull(minecraftVersion, "minecraftVersion");
+        Objects.requireNonNull(listener, "listener");
+        Path directory = gamePath(gameDirectory);
+        List<CurseForgeFile> files = curseForge.files(CurseForgeCatalog.requireCategory(category), projectSlug,
+                minecraftVersion);
+        List<CurseForgeFile> releases = files.stream()
+                .filter(candidate -> "release".equals(candidate.releaseType()))
+                .toList();
+        if (releases.isEmpty()) {
+            throw new IOException("No CurseForge release files of " + projectSlug
+                    + " support Minecraft " + minecraftVersion);
+        }
+        return curseForge.install(CurseForgeCatalog.requireCategory(category), List.of(releases.get(0)),
+                directory, listener);
     }
 
     /**

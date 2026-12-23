@@ -467,7 +467,8 @@ class MinecraftLauncherTest {
         Path cache = temp.resolve("cache");
         MinecraftLauncher launcher = new MinecraftLauncher(cache, base.resolve("manifest"), base.resolve("objects/"),
                 new Platform("linux", "6.12", "amd64"), endpoints(), base.resolve("optifine/"),
-                base.resolve("adoptium/"), ModrinthCatalog.API);
+                base.resolve("adoptium/"), ModrinthCatalog.API,
+                CurseForgeCatalog.API, null);
 
         Path jdk = launcher.installJdk();
         assertEquals(cache.resolve("jdks/temurin-17.0.5+8"), jdk);
@@ -493,7 +494,8 @@ class MinecraftLauncherTest {
         Path cache = temp.resolve("cache");
         MinecraftLauncher launcher = new MinecraftLauncher(cache, base.resolve("manifest"), base.resolve("objects/"),
                 new Platform("linux", "6.12", "amd64"), endpoints(), base.resolve("optifine/"),
-                base.resolve("adoptium/"), ModrinthCatalog.API);
+                base.resolve("adoptium/"), ModrinthCatalog.API,
+                CurseForgeCatalog.API, null);
 
         Path jdk = launcher.installJdkFor("test");
         assertEquals(cache.resolve("jdks/temurin-17.0.5+8"), jdk);
@@ -877,6 +879,76 @@ class MinecraftLauncherTest {
     }
 
     @Test
+    void curseForgeProjectsListsProjectsOfRequestedClass() throws Exception {
+        startServer();
+        routes.put("/curseforge/mods/search", json(Map.of("data", List.of(Map.of(
+                "id", 238222, "name", "Sodium", "slug", "sodium", "gameId", 432, "classId", 6)))));
+        var launcher = curseforgeLauncher(temp.resolve("cache"));
+        var projects = launcher.curseForgeProjects("mod");
+        assertEquals(List.of(new CurseForgeProject("238222", "Sodium", "sodium", 432, 6)), projects);
+        assertThrows(IllegalArgumentException.class, () -> launcher.curseForgeProjects("worldloader"));
+    }
+
+    @Test
+    void curseForgeFilesListsFilesThatSupportTheMinecraftVersion() throws Exception {
+        startServer();
+        byte[] mod = "sodium-bytes".getBytes(StandardCharsets.UTF_8);
+        var modFile = file("/curseforge/files/sodium.jar", mod);
+        routes.put("/curseforge/mods/search", json(Map.of("data", List.of(Map.of(
+                "id", 238222, "name", "Sodium", "slug", "sodium", "gameId", 432, "classId", 6)))));
+        routes.put("/curseforge/mods/238222/files", json(Map.of("data", List.of(Map.of(
+                "id", 5, "modId", 238222, "fileName", "sodium.jar", "releaseType", 1,
+                "gameVersions", List.of("1.20.1"), "isAvailable", true, "isServerPack", false,
+                "hashes", List.of(Map.of("algo", 1, "value", modFile.get("sha1"))),
+                "fileLength", mod.length, "downloadUrl", modFile.get("url"))))));
+        var launcher = curseforgeLauncher(temp.resolve("cache"));
+        var files = launcher.curseForgeFiles("mod", "sodium", "1.20.1");
+        assertEquals(1, files.size());
+        assertEquals("sodium.jar", files.get(0).fileName());
+        assertTrue(files.get(0).gameVersions().contains("1.20.1"));
+    }
+
+    @Test
+    void installCurseForgeDownloadsFilesIntoClassFolder() throws Exception {
+        startServer();
+        byte[] mod = "sodium-bytes".getBytes(StandardCharsets.UTF_8);
+        var modFile = file("/curseforge/files/sodium.jar", mod);
+        routes.put("/curseforge/mods/search", json(Map.of("data", List.of(Map.of(
+                "id", 238222, "name", "Sodium", "slug", "sodium", "gameId", 432, "classId", 6)))));
+        routes.put("/curseforge/mods/238222/files", json(Map.of("data", List.of(Map.of(
+                "id", 5, "modId", 238222, "fileName", "sodium.jar", "releaseType", 1,
+                "gameVersions", List.of("1.20.1"), "isAvailable", true, "isServerPack", false,
+                "hashes", List.of(Map.of("algo", 1, "value", modFile.get("sha1"))),
+                "fileLength", mod.length, "downloadUrl", modFile.get("url"))))));
+
+        var launcher = curseforgeLauncher(temp.resolve("cache"));
+        var progress = new ArrayList<InstallProgress>();
+        List<Path> installed = launcher.installCurseForge("mod", "sodium", "1.20.1",
+                temp.resolve("game"), progress::add);
+        assertEquals(List.of(temp.resolve("game/mods/sodium.jar")), installed);
+        assertArrayEquals(mod, Files.readAllBytes(installed.get(0)));
+        assertEquals(1, progress.size());
+        assertTrue(progress.get(0).downloaded());
+    }
+
+    @Test
+    void installCurseForgeRejectsWhenNoFileSupportsMinecraftVersion() throws Exception {
+        startServer();
+        routes.put("/curseforge/mods/search", json(Map.of("data", List.of(Map.of(
+                "id", 238222, "name", "Sodium", "slug", "sodium", "gameId", 432, "classId", 6)))));
+        routes.put("/curseforge/mods/238222/files", json(Map.of("data", List.of(Map.of(
+                "id", 5, "modId", 238222, "fileName", "sodium.jar", "releaseType", 1,
+                "gameVersions", List.of("1.19.4"), "isAvailable", true, "isServerPack", false,
+                "hashes", List.of(Map.of("algo", 1, "value", "0".repeat(40))),
+                "fileLength", 1, "downloadUrl", "https://cdn.modrinth.com/sodium.jar")))));
+
+        var launcher = curseforgeLauncher(temp.resolve("cache"));
+        IOException thrown = assertThrows(IOException.class, () ->
+                launcher.installCurseForge("mod", "sodium", "1.20.1", temp.resolve("game")));
+        assertTrue(thrown.getMessage().contains("No CurseForge release files of sodium support Minecraft 1.20.1"));
+    }
+
+    @Test
     void installModpackInstallsClientLoadersAndDeployedFiles() throws Exception {
         startServer();
         serveVanilla();
@@ -1127,7 +1199,8 @@ class MinecraftLauncherTest {
         Path cache = temp.resolve("cache");
         var launcher = new MinecraftLauncher(cache, base.resolve("manifest"), base.resolve("objects/"),
                 new Platform("linux", "6.12", "amd64"), endpoints(), base.resolve("optifine/"),
-                base.resolve("adoptium/"), base.resolve("modrinth/"));
+                base.resolve("adoptium/"), base.resolve("modrinth/"),
+                base.resolve("curseforge/"), null);
         MicrosoftAccount account = new MicrosoftAccount(HttpClient.newHttpClient(), "client-id", "Player",
                 "11111111-2222-3333-4444-555555555555", "access-token", "refresh-token", "xuid");
         Path customDirectory = temp.resolve("accounts");
@@ -1154,9 +1227,16 @@ class MinecraftLauncherTest {
                 cache.resolve("accounts/microsoft/11111111-2222-3333-4444-555555555555.json")));
     }
 
+    private MinecraftLauncher curseforgeLauncher(Path cache) {
+        return new MinecraftLauncher(cache, base.resolve("manifest"), base.resolve("objects/"),
+                new Platform("linux", "6.12", "amd64"), endpoints(), base.resolve("optifine/"),
+                base.resolve("adoptium/"), base.resolve("modrinth/"), base.resolve("curseforge/"), "test-key");
+    }
+
     private MinecraftLauncher modrinthLauncher(Path cache) {
         return new MinecraftLauncher(cache, base.resolve("manifest"), base.resolve("objects/"),
                 new Platform("linux", "6.12", "amd64"), endpoints(), base.resolve("optifine/"),
-                base.resolve("adoptium/"), base.resolve("modrinth/"));
+                base.resolve("adoptium/"), base.resolve("modrinth/"),
+                base.resolve("curseforge/"), null);
     }
 }
