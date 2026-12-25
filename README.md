@@ -14,6 +14,7 @@ executable, just a small library for *your* launcher.
   <img src="https://img.shields.io/badge/Java-17%2B-ED8B00?style=for-the-badge&logo=openjdk&logoColor=white" alt="Java 17+">
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache_2.0-4caf50?style=for-the-badge" alt="Apache 2.0 License"></a>
   <a href="https://github.com/kotykua/litemc"><img src="https://img.shields.io/github/stars/kotykua/litemc?style=for-the-badge&logo=github&color=24292f" alt="GitHub stars"></a>
+  <a href="https://sonarcloud.io/summary/new_code?id=kotykua_litemc"><img src="https://sonarcloud.io/api/project_badges/measure?project=kotykua_litemc&metric=sqale_rating" alt="Maintainability Rating"></a>
 </p>
 
 <p>
