@@ -2,6 +2,7 @@ plugins {
     id("java")
     jacoco
     id("com.vanniktech.maven.publish") version "0.37.0"
+    id("org.sonarqube") version "7.6.0.18749"
 }
 
 group = "io.github.kotykua"
@@ -89,5 +90,14 @@ mavenPublishing {
             connection.set("scm:git:git://github.com/kotykua/litemc.git")
             developerConnection.set("scm:git:ssh://git@github.com/kotykua/litemc.git")
         }
+    }
+}
+
+sonar {
+    properties {
+        property("sonar.projectKey", "kotykua_litemc")
+        property("sonar.organization", "kotykua")
+        // Вказуємо SonarQube, де брати XML-звіт JaCoCo для відображення coverage
+        property("sonar.coverage.jacoco.xmlReportPaths", "${layout.buildDirectory.get().asFile}/reports/jacoco/test/jacocoTestReport.xml")
     }
 }
