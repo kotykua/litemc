@@ -8,14 +8,12 @@ Install vanilla and modded clients into isolated game directories and launch the
 with an offline nickname or a Microsoft (Xbox) account — no bundled launcher
 executable, just a small library for *your* launcher.
 
-<p>
-  <a href="https://central.sonatype.com/artifact/io.github.kotykua/litemc"><img src="https://img.shields.io/maven-central/v/io.github.kotykua/litemc?style=for-the-badge&logo=apachemaven&logoColor=white&label=Maven%20Central&color=C71A36" alt="Maven Central"></a>
-  <a href="https://javadoc.io/doc/io.github.kotykua/litemc"><img src="https://img.shields.io/badge/Javadoc-latest-5272B4?style=for-the-badge&logo=readthedocs&logoColor=white" alt="Javadoc"></a>
-  <img src="https://img.shields.io/badge/Java-17%2B-ED8B00?style=for-the-badge&logo=openjdk&logoColor=white" alt="Java 17+">
-  <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache_2.0-4caf50?style=for-the-badge" alt="Apache 2.0 License"></a>
-  <a href="https://github.com/kotykua/litemc"><img src="https://img.shields.io/github/stars/kotykua/litemc?style=for-the-badge&logo=github&color=24292f" alt="GitHub stars"></a>
-  <a href="https://sonarcloud.io/summary/new_code?id=kotykua_litemc"><img src="https://sonarcloud.io/api/project_badges/measure?project=kotykua_litemc&metric=sqale_rating" alt="Maintainability Rating"></a>
-</p>
+[![Maven Central](https://img.shields.io/maven-central/v/io.github.kotykua/litemc?style=for-the-badge&logo=apachemaven&logoColor=white&label=Maven%20Central&color=C71A36)](https://central.sonatype.com/artifact/io.github.kotykua/litemc)
+[![Javadoc](https://img.shields.io/badge/Javadoc-latest-5272B4?style=for-the-badge&logo=readthedocs&logoColor=white)](https://javadoc.io/doc/io.github.kotykua/litemc)
+![Java 17+](https://img.shields.io/badge/Java-17%2B-ED8B00?style=for-the-badge&logo=openjdk&logoColor=white)
+[![License](https://img.shields.io/badge/License-Apache_2.0-4caf50?style=for-the-badge)](LICENSE)
+[![GitHub stars](https://img.shields.io/github/stars/kotykua/litemc?style=for-the-badge&logo=github&color=24292f)](https://github.com/kotykua/litemc)
+[![Maintainability](https://sonarcloud.io/api/project_badges/measure?project=kotykua_litemc&metric=sqale_rating)](https://sonarcloud.io/summary/new_code?id=kotykua_litemc)
 
 <p>
   <a href="#-features">Features</a> •
