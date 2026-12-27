@@ -68,7 +68,7 @@ repositories {
 }
 
 dependencies {
-    implementation("io.github.kotykua:litemc:1.0.4")
+    implementation("io.github.kotykua:litemc")
 }
 ```
 </details>
@@ -82,7 +82,7 @@ repositories {
 }
 
 dependencies {
-    implementation 'io.github.kotykua:litemc:1.0.4'
+    implementation 'io.github.kotykua:litemc'
 }
 ```
 </details>
@@ -94,7 +94,6 @@ dependencies {
 <dependency>
     <groupId>io.github.kotykua</groupId>
     <artifactId>litemc</artifactId>
-    <version>1.0.4</version>
 </dependency>
 ```
 </details>
@@ -108,7 +107,7 @@ cd litemc
 ./gradlew publishToMavenLocal
 ```
 
-Then add `mavenLocal()` to your repositories and depend on `io.github.kotykua:litemc:1.0-SNAPSHOT`.
+Then add `mavenLocal()` to your repositories and depend on `io.github.kotykua:litemc`.
 </details>
 
 ## 🚀 Quick Start
@@ -360,7 +359,7 @@ cd litemc
 Publishing a release (maintainers, GPG-signed to Maven Central):
 
 ```bash
-./gradlew publish -PreleaseVersion=1.0.5
+./gradlew publish -PreleaseVersion=<version>
 ```
 
 ## 📄 License
