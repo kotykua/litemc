@@ -1,5 +1,7 @@
 <div align="center">
 
+<img src="assets/logo.svg" alt="LiteMC logo" width="200">
+
 # LiteMC
 
 **A Java library for building Minecraft: Java Edition launchers.**
