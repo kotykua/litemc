@@ -5,8 +5,14 @@ import java.nio.file.Path;
 
 /** Standalone fixture copied into generated Forge installer JARs by ThirdPartyInstallerTest. */
 public final class ForgeInstallerFixture {
+    /**
+     * Prevents instantiation.
+     */
     private ForgeInstallerFixture() {}
 
+    /**
+     * Writes the Forge profile JSON for the install directory given as the second argument.
+     */
     public static void main(String[] args) throws Exception {
         if (args.length < 2 || !"--installClient".equals(args[0])) {
             System.exit(17);

@@ -37,8 +37,17 @@ final class LoaderCatalog {
     /** Matches valid version identifiers used as path segments. */
     private static final Pattern VERSION = Pattern.compile("[a-zA-Z0-9][a-zA-Z0-9._+\\-]{0,127}");
 
+    /**
+     * the cache directory holding loader metadata.
+     */
     private final Path cache;
+    /**
+     * the artifact store used for HTTP requests.
+     */
     private final ArtifactStore store;
+    /**
+     * the loader metadata endpoints, keyed by loader.
+     */
     private final Map<Loader, URI> endpoints;
 
     /**

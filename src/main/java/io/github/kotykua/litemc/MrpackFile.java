@@ -12,6 +12,9 @@ import java.util.List;
  * @param fileSize the size of the file in bytes
  */
 public record MrpackFile(String path, MrpackHashes hashes, MrpackEnv env, List<String> downloads, Long fileSize) {
+    /**
+     * Creates a file, normalizing the download URL list.
+     */
     public MrpackFile {
         downloads = downloads == null ? List.of() : List.copyOf(downloads);
     }

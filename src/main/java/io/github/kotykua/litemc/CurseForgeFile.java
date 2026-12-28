@@ -21,6 +21,9 @@ import java.util.Objects;
 public record CurseForgeFile(long id, long modId, String fileName, String releaseType,
                              List<String> gameVersions, boolean isAvailable, boolean isServerPack,
                              String downloadUrl, String sha1, String md5, Long size) {
+    /**
+     * Creates a file, validating the required fields and checksum formats.
+     */
     public CurseForgeFile {
         fileName = Objects.requireNonNull(fileName, "file name");
         gameVersions = Objects.requireNonNull(gameVersions, "game versions");

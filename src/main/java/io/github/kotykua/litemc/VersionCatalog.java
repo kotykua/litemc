@@ -13,6 +13,9 @@ import java.util.Objects;
  */
 public record VersionCatalog(String latestRelease, String latestSnapshot, List<Version> versions) {
 
+    /**
+     * Creates a catalog, validating the required fields.
+     */
     public VersionCatalog {
         Objects.requireNonNull(latestRelease, "latestRelease");
         Objects.requireNonNull(latestSnapshot, "latestSnapshot");
@@ -40,6 +43,9 @@ public record VersionCatalog(String latestRelease, String latestSnapshot, List<V
      * @param type version type (e.g. {@code release}, {@code snapshot})
      */
     public record Version(String id, String type) {
+        /**
+         * Creates a version, validating the required fields.
+         */
         public Version {
             Objects.requireNonNull(id, "id");
             Objects.requireNonNull(type, "type");

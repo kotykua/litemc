@@ -43,8 +43,17 @@ import static io.github.kotykua.litemc.Metadata.required;
  * Accounts can be saved to disk and refreshed later with the refresh token.
  */
 public final class MicrosoftAccount {
+    /**
+     * the shared JSON parser.
+     */
     private static final Gson JSON = new Gson();
+    /**
+     * generates OAuth state values.
+     */
     private static final SecureRandom RANDOM = new SecureRandom();
+    /**
+     * encodes values with URL-safe Base64 without padding.
+     */
     private static final Base64.Encoder BASE64_URL = Base64.getUrlEncoder().withoutPadding();
 
     /** The Microsoft OAuth2 authorization endpoint. */
@@ -69,12 +78,33 @@ public final class MicrosoftAccount {
             .getBytes(StandardCharsets.UTF_8);
     /** Timeout for the browser part of the login; package-visible for tests. */
     static volatile long LOGIN_TIMEOUT_MILLIS = DEFAULT_LOGIN_TIMEOUT_MILLIS;
+    /**
+     * the HTTP client used for login requests.
+     */
     private final HttpClient http;
+    /**
+     * the OAuth2 client ID.
+     */
     private final String clientId;
+    /**
+     * the Microsoft account username.
+     */
     private final String username;
+    /**
+     * the Minecraft profile UUID.
+     */
     private final String uuid;
+    /**
+     * the Minecraft access token.
+     */
     private final String accessToken;
+    /**
+     * the refresh token for obtaining new access tokens.
+     */
     private final String refreshToken;
+    /**
+     * the Xbox Live user ID.
+     */
     private final String xuid;
 
     /**

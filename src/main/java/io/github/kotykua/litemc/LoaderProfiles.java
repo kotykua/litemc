@@ -16,6 +16,9 @@ import java.util.Objects;
  * producing a standalone profile that can be installed without a parent version.
  */
 final class LoaderProfiles {
+    /**
+     * Prevents instantiation: all members are static.
+     */
     private LoaderProfiles() {
     }
 

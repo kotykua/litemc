@@ -12,6 +12,9 @@ import java.util.Objects;
  * @param classId the CurseForge class ID of the project
  */
 public record CurseForgeProject(String id, String name, String slug, long gameId, long classId) {
+    /**
+     * Creates a project, validating the required fields.
+     */
     public CurseForgeProject {
         id = Objects.requireNonNull(id, "project ID");
         name = Objects.requireNonNull(name, "project name");

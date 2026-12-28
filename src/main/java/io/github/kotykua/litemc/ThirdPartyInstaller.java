@@ -31,7 +31,13 @@ final class ThirdPartyInstaller {
     /** Timeout for third-party installer processes. */
     static volatile long INSTALLER_TIMEOUT_MILLIS = TimeUnit.MINUTES.toMillis(10);
 
+    /**
+     * the artifact store used for downloads.
+     */
     private final ArtifactStore store;
+    /**
+     * the client installer used for downloads.
+     */
     private final Installer installer;
 
     /**
@@ -347,6 +353,9 @@ final class ThirdPartyInstaller {
      * Reflectively runs the OptiFine installer main class for a directory.
      */
     static final class OptiFineMain {
+        /**
+         * Runs the OptiFine installer main class reflectively for the given directory.
+         */
         public static void main(String[] arguments) throws ReflectiveOperationException {
             Class.forName("optifine.Installer").getMethod("doInstall", File.class)
                     .invoke(null, new File(arguments[0]));

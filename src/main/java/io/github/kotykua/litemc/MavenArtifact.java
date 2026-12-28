@@ -13,6 +13,9 @@ import java.util.regex.Pattern;
  * @param extension the file extension, {@code jar} by default
  */
 record MavenArtifact(String group, String artifact, String version, String classifier, String extension) {
+    /**
+     * matches a single Maven coordinate segment.
+     */
     private static final Pattern PART = Pattern.compile("[A-Za-z0-9_+.-]+");
 
     /**

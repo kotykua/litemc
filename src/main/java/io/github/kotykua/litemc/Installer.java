@@ -24,9 +24,21 @@ final class Installer {
     /** How many downloads run in parallel. */
     private static final int PARALLEL_DOWNLOADS = 16;
 
+    /**
+     * the cache directory holding libraries and assets.
+     */
     private final Path cache;
+    /**
+     * the artifact store used for downloads.
+     */
     private final ArtifactStore store;
+    /**
+     * the base URI of Minecraft asset objects.
+     */
     private final URI assetsUri;
+    /**
+     * the platform used when filtering libraries.
+     */
     private final Platform platform;
 
     /**
@@ -336,6 +348,11 @@ final class Installer {
      * does not produce an expected output file.
      */
     static final class MissingInstallerOutput extends IOException {
+        /**
+         * Creates the failure for the missing output file.
+         *
+         * @param file the file the loader installer did not produce
+         */
         MissingInstallerOutput(Path file) {
             super("The loader installer did not produce " + file);
         }

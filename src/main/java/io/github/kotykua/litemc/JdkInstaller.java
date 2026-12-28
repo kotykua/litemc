@@ -20,8 +20,17 @@ final class JdkInstaller {
     /** The directory (inside the cache) where JDKs are installed. */
     private static final String JDK_ROOT = "jdks";
 
+    /**
+     * the cache directory holding JDK archives.
+     */
     private final Path cacheDirectory;
+    /**
+     * the artifact store used for downloads.
+     */
     private final ArtifactStore store;
+    /**
+     * starts external processes.
+     */
     private final ProcessRunner processRunner;
 
     /**
@@ -187,6 +196,13 @@ final class JdkInstaller {
      */
     @FunctionalInterface
     interface ProcessRunner {
+        /**
+         * Starts an external process.
+         *
+         * @param command the command and its arguments
+         * @return the started process
+         * @throws IOException if the process cannot be started
+         */
         Process start(List<String> command) throws IOException;
     }
 }

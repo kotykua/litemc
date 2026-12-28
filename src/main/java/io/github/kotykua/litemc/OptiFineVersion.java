@@ -13,8 +13,14 @@ import java.util.regex.Pattern;
  * @param forge additional build information (e.g. the word {@code forge}), may be null
  */
 public record OptiFineVersion(String minecraftVersion, String type, String patch, String filename, String forge) {
+    /**
+     * detects preview/beta/alpha build tags.
+     */
     private static final Pattern PREVIEW = Pattern.compile("pre|beta|alpha", Pattern.CASE_INSENSITIVE);
 
+    /**
+     * Creates a version, validating the required fields.
+     */
     public OptiFineVersion {
         Objects.requireNonNull(minecraftVersion, "minecraftVersion");
         Objects.requireNonNull(type, "type");
