@@ -10,6 +10,7 @@ executable, just a small library for *your* launcher.
 
 [![Maven Central](https://img.shields.io/maven-central/v/io.github.kotykua/litemc?style=for-the-badge&logo=apachemaven&logoColor=white&label=Maven%20Central&color=C71A36)](https://central.sonatype.com/artifact/io.github.kotykua/litemc)
 [![Javadoc](https://img.shields.io/badge/Javadoc-latest-5272B4?style=for-the-badge&logo=readthedocs&logoColor=white)](https://javadoc.io/doc/io.github.kotykua/litemc)
+[![Docs](https://img.shields.io/badge/documentation-latest-2B5797?style=for-the-badge&logo=readthedocs&logoColor=white)](https://litemc-docs.pages.dev/)
 ![Java 17+](https://img.shields.io/badge/Java-17%2B-ED8B00?style=for-the-badge&logo=openjdk&logoColor=white)
 [![License](https://img.shields.io/badge/License-Apache_2.0-4caf50?style=for-the-badge)](LICENSE)
 [![GitHub stars](https://img.shields.io/github/stars/kotykua/litemc?style=for-the-badge&logo=github&color=24292f)](https://github.com/kotykua/litemc)
@@ -119,7 +120,7 @@ The library provides a straightforward API for installing and launching Minecraf
 5. Configure launch options (heap size, resolution, JVM arguments)
 6. Launch with either an offline nickname or Microsoft account
 
-For detailed usage examples, refer to the [Javadoc documentation](https://javadoc.io/doc/io.github.kotykua/litemc).
+For detailed usage examples, refer to the [Javadoc documentation](https://javadoc.io/doc/io.github.kotykua/litemc) or the [full documentation](https://litemc-docs.pages.dev/).
 
 ## 📖 Usage
 
