@@ -110,190 +110,61 @@ Then add `mavenLocal()` to your repositories and depend on `io.github.kotykua:li
 
 ## 🚀 Quick Start
 
-```java
-import io.github.kotykua.litemc.LaunchOptions;
-import io.github.kotykua.litemc.MinecraftLauncher;
-import io.github.kotykua.litemc.VersionInfo;
+The library provides a straightforward API for installing and launching Minecraft:
 
-import java.nio.file.Path;
+1. Create a `MinecraftLauncher` instance with a cache directory
+2. Get version information using the version catalog
+3. Install the required JDK for the selected version
+4. Install the client into an isolated game directory
+5. Configure launch options (heap size, resolution, JVM arguments)
+6. Launch with either an offline nickname or Microsoft account
 
-public class Main {
-    public static void main(String[] args) throws Exception {
-        // Shared cache: metadata, libraries, and assets are reused across instances.
-        var launcher = new MinecraftLauncher(Path.of("launcher-data", "cache"));
-
-        // Pick the latest release — nothing is downloaded yet.
-        VersionInfo version = launcher.versionInfo(launcher.versions().latestRelease());
-
-        // Install the exact Temurin JDK this Minecraft version requires.
-        Path jdk = launcher.installJdkFor(version.id());
-
-        // Install the client into its own game directory, with per-file progress.
-        var installation = launcher.install(version.id(), Path.of("instances", "vanilla"),
-                progress -> System.out.printf("%d/%d %s%n",
-                        progress.completed(), progress.total(), progress.file()));
-
-        // Launch with an offline nickname (1–16 printable ASCII characters, no spaces).
-        var options = new LaunchOptions(jdk.resolve("bin/java"), 2048);
-        Process game = installation.launch(options, "Player");
-
-        // stderr is merged into stdout — drain it while the game runs.
-        game.getInputStream().transferTo(System.out);
-        System.out.println("Exit code: " + game.waitFor());
-    }
-}
-```
-
-> 💡 On Windows, use `jdk.resolve("bin/java.exe")`.
+For detailed usage examples, refer to the [Javadoc documentation](https://javadoc.io/doc/io.github.kotykua/litemc).
 
 ## 📖 Usage
 
 ### 🔌 Mod loaders
 
-```java
-import io.github.kotykua.litemc.Loader;
-
-// Available builds, newest first: FORGE, NEOFORGE, FABRIC, QUILT, LITELOADER.
-List<String> builds = launcher.loaderVersions(Loader.FABRIC, "1.20.1");
-
-var fabric = launcher.install(Loader.FABRIC, "1.20.1", builds.get(0),
-        Path.of("instances", "fabric"));
-
-Process game = fabric.launch(options, "MyNickname");
-```
-
-Forge and NeoForge installers run headlessly in an isolated directory under
-`cache/loaders/`; their libraries never pollute the vanilla ones.
+LiteMC supports Forge, NeoForge, Fabric, Quilt, and LiteLoader. The library retrieves available builds through official metadata APIs and runs installers headlessly in isolated directories to prevent library conflicts.
 
 ### 🌫️ OptiFine
 
-```java
-// From the BMCLAPI catalog — skip preview/beta/alpha builds:
-var build = launcher.optiFineVersions("1.20.1").stream()
-        .filter(v -> !v.isPreview())
-        .findFirst()
-        .orElseThrow();
-var optifine = launcher.installOptiFine(build, Path.of("instances", "optifine"));
-
-// …or from a locally downloaded installer JAR:
-var local = launcher.installOptiFine("1.20.1",
-        Path.of("downloads", "optifine-installer.jar"),
-        Path.of("instances", "optifine"));
-```
+OptiFine builds are discovered via BMCLAPI with server-checksum verification. You can install from the online catalog (filtering out preview/beta/alpha builds if desired) or use locally downloaded installer JARs.
 
 ### 🧩 Modrinth content
 
-```java
-// Browse projects of a category:
-List<ModrinthProject> mods = launcher.modrinthProjects("mod");
+Browse and install mods, resource packs, data packs, shaders, and modpacks from Modrinth. The library automatically places files in the correct game folders based on content type. Modpack installation (.mrpack files) handles dependency resolution, loader installation, and file deployment.
 
-// Inspect versions compatible with a game version:
-List<ModrinthVersion> versions = launcher.modrinthVersions("sodium", "1.20.1");
-
-// Install the latest release-channel build into the game directory:
-List<Path> files = launcher.installModrinth("mod", "sodium", "1.20.1",
-        Path.of("instances", "sodium"));
-// Install a modpack (.mrpack). The pack's minecraft dependency must
-// match the requested version; declared loaders are installed,
-// and the pack's client files and overrides are deployed
-// into the game directory.
-ModpackInstallation pack = launcher.installModpack("my-pack", "1.20.1",
-        Path.of("instances", "my-pack"));
-Installation game = pack.installation();
-List<Path> files = pack.files();
-```
-
-The pack archive is cached at `cache/modpacks/<versionId>/` and reused when it already matches.
-
-| Category | Game folder |
-|---|---|
-| `mod` | `mods/` |
-| `resourcepack` | `resourcepacks/` |
-| `datapack` | `datapacks/` |
-| `shader` | `shaderpacks/` |
-| `modpack` | `modpacks/` (or the game directory when a .mrpack is installed) |
+Content categories and their target folders:
+- `mod` → `mods/`
+- `resourcepack` → `resourcepacks/`
+- `datapack` → `datapacks/`
+- `shader` → `shaderpacks/`
+- `modpack` → `modpacks/` (or game directory for .mrpack installation)
 
 ### 🧩 CurseForge content
 
-CurseForge requires an API key from [console.curseforge.com](https://console.curseforge.com/):
+CurseForge integration requires an API key from [console.curseforge.com](https://console.curseforge.com/). Browse and install mods, modpacks, resource packs, shaders, worlds, and data packs. Files are verified by checksums, and incompatible versions are automatically skipped.
 
-```java
-// The second constructor argument is the CurseForge API key.
-var launcher = new MinecraftLauncher(Path.of("launcher-data", "cache"), "YOUR_CURSEFORGE_API_KEY");
-
-// Browse projects of a class:
-List<CurseForgeProject> mods = launcher.curseForgeProjects("mod");
-
-// Inspect files compatible with a game version:
-List<CurseForgeFile> files = launcher.curseForgeFiles("mod", "jei", "1.20.1");
-
-// Install the files into the game directory class folder:
-List<Path> installed = launcher.installCurseForge("mod", "jei", "1.20.1",
-        Path.of("instances", "jei"));
-```
-
-| Class | Game folder |
-|---|---|
-| `mod` | `mods/` |
-| `modpack` | `modpacks/` |
-| `resourcepack` | `resourcepacks/` |
-| `shader` | `shaderpacks/` |
-| `world` | `worlds/` |
-| `datapack` | `datapacks/` |
-
-Files are verified by their SHA-1 (or MD5 where SHA-1 is absent) checksums; server packs and files that
-do not support the requested game version are skipped.
+Content classes and their target folders:
+- `mod` → `mods/`
+- `modpack` → `modpacks/`
+- `resourcepack` → `resourcepacks/`
+- `shader` → `shaderpacks/`
+- `world` → `worlds/`
+- `datapack` → `datapacks/`
 
 ### 🔐 Microsoft accounts
 
-```java
-// Interactive browser sign-in (OAuth 2.0 + PKCE, loopback redirect).
-// clientId = your Azure application (public client) ID.
-var account = launcher.loginMicrosoft("YOUR_CLIENT_ID", progress -> {
-    if (progress.stage() == MicrosoftLoginProgress.Stage.BROWSER_URL) {
-        System.out.println("Open: " + progress.url());
-    }
-});
-
-Process game = installation.launch(options, account);
-```
-
-Accounts are saved to `cache/accounts/microsoft/<uuid>.json` (owner-only permissions
-on POSIX). Minecraft access tokens expire after ~24 hours — restore and refresh later:
-
-```java
-var saved = MicrosoftAccount.load(Path.of("launcher-data", "cache",
-        "accounts", "microsoft", account.uuid() + ".json"));
-var fresh = saved.refresh();   // returns a new account; the old one is unchanged
-fresh.save(Path.of("launcher-data", "cache", "accounts", "microsoft",
-        fresh.uuid() + ".json"));
-```
+Interactive browser sign-in uses OAuth 2.0 with PKCE for secure authentication. Accounts are persisted with owner-only permissions on POSIX systems. The library handles Xbox Live/XSTS token exchange and provides token refresh functionality for expired access tokens (typically after ~24 hours).
 
 ### ☕ JDK management
 
-```java
-Path jdk17 = launcher.installJdk();             // latest Temurin 17 (default)
-Path jdk21 = launcher.installJdk(21);           // any major version
-Path auto  = launcher.installJdkFor("1.21.4");  // whatever that version requires
-```
-
-JDKs land in `cache/jdks/temurin-<version>/` and are downloaded only once.
+Automatically fetch and install Eclipse Temurin JDKs from Adoptium. You can request a specific major version or let the library determine the appropriate JDK for a given Minecraft version. JDKs are cached and downloaded only once.
 
 ### 🎮 Launch options
 
-```java
-var options = new LaunchOptions(
-        jdk.resolve("bin/java"),
-        4096,                                     // max heap, MiB
-        new LaunchOptions.Resolution(1280, 720),  // optional window size
-        List.of("-XX:+UseZGC"));                  // extra JVM arguments
-
-Process game = installation.launch(options, account); // or a nickname
-```
-
-Launching fails fast if the selected Java executable is older than the major
-version the game requires. Each run extracts natives into a temporary directory
-that is cleaned up automatically when the process exits.
+Configure the Java executable path, maximum heap size (in MiB), optional window resolution, and additional JVM arguments. The library validates that the selected Java version meets the game's requirements and automatically manages native library extraction with cleanup.
 
 ## 🧭 API Overview
 
@@ -313,9 +184,7 @@ All public classes live in `io.github.kotykua.litemc`.
 | `MicrosoftAccount` / `MicrosoftLoginProgress` | Sign-in, `save` / `load` / `refresh`; login stages |
 | `InstallProgress` | Per-file progress: `completed()`, `total()`, `file()`, `downloaded()` |
 
-I/O methods throw `IOException` / `InterruptedException`; unknown IDs or invalid
-arguments fail with `IllegalArgumentException`. Everything else — download
-plumbing, metadata parsing, third-party installer runners — is package-private.
+I/O methods throw `IOException` / `InterruptedException`; unknown IDs or invalid arguments fail with `IllegalArgumentException`. Everything else — download plumbing, metadata parsing, third-party installer runners — is package-private.
 
 ### 🗂️ Cache layout
 
@@ -373,3 +242,4 @@ LiteMC is released under the **Apache License 2.0** — see [LICENSE](LICENSE) f
 <sub>Maintained with ☕ by <a href="https://github.com/kotykua">kotykua</a></sub>
 
 </div>
+```
