@@ -202,9 +202,9 @@ class ModrinthCatalogTest {
         route("/project/sodium/version",
                 versionJson("../evil.jar", api.resolve("files/sodium.jar").toString(), sha1(mod), mod.length));
 
+        var version = catalog.versions("sodium", "1.20.1").get(0);
         IOException failure = assertThrows(IOException.class, () ->
-                catalog.install("mod", catalog.versions("sodium", "1.20.1").get(0),
-                        cache.resolve("game"), progress -> {}));
+                catalog.install("mod", version, cache.resolve("game"), progress -> {}));
         assertEquals("Invalid Minecraft file path: ../evil.jar", failure.getMessage());
     }
 
@@ -519,13 +519,13 @@ class ModrinthCatalogTest {
     }
 
     @Test
-    void requireDownloadHostAcceptsKnownHostsCaseInsensitively() throws Exception {
-        ModrinthCatalog.requireDownloadHost("https://cdn.modrinth.com/files/sodium.jar");
-        ModrinthCatalog.requireDownloadHost("https://CDN.MODRINTH.COM/files/sodium.jar");
-        ModrinthCatalog.requireDownloadHost("https://github.com/owner/repo/releases/download/1.0/mod.jar");
-        ModrinthCatalog.requireDownloadHost("http://127.0.0.1:8080/files/sodium.jar");
-        ModrinthCatalog.requireDownloadHost("http://localhost:8080/files/sodium.jar");
-        ModrinthCatalog.requireDownloadHost("http://127.0.0.2:8080/files/sodium.jar");
+    void requireDownloadHostAcceptsKnownHostsCaseInsensitively() {
+        assertDoesNotThrow(() -> ModrinthCatalog.requireDownloadHost("https://cdn.modrinth.com/files/sodium.jar"));
+        assertDoesNotThrow(() -> ModrinthCatalog.requireDownloadHost("https://CDN.MODRINTH.COM/files/sodium.jar"));
+        assertDoesNotThrow(() -> ModrinthCatalog.requireDownloadHost("https://github.com/owner/repo/releases/download/1.0/mod.jar"));
+        assertDoesNotThrow(() -> ModrinthCatalog.requireDownloadHost("http://127.0.0.1:8080/files/sodium.jar"));
+        assertDoesNotThrow(() -> ModrinthCatalog.requireDownloadHost("http://localhost:8080/files/sodium.jar"));
+        assertDoesNotThrow(() -> ModrinthCatalog.requireDownloadHost("http://127.0.0.2:8080/files/sodium.jar"));
     }
 
     @Test

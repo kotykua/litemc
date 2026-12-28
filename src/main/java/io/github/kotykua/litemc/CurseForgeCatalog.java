@@ -47,7 +47,7 @@ final class CurseForgeCatalog {
     /**
      * the CurseForge API base URI.
      */
-    private final URI api;
+    private final URI apiEndpoint;
     /**
      * the CurseForge API key, or null when unauthenticated.
      */
@@ -57,12 +57,12 @@ final class CurseForgeCatalog {
      * Creates a catalog that talks to a CurseForge API endpoint.
      *
      * @param store the artifact store used for HTTP requests
-     * @param api the API endpoint
+     * @param apiEndpoint the API endpoint
      * @param apiKey the CurseForge API key
      */
-    CurseForgeCatalog(ArtifactStore store, URI api, String apiKey) {
+    CurseForgeCatalog(ArtifactStore store, URI apiEndpoint, String apiKey) {
         this.store = Objects.requireNonNull(store, "store");
-        this.api = Objects.requireNonNull(api, "api");
+        this.apiEndpoint = Objects.requireNonNull(apiEndpoint, "apiEndpoint");
         this.apiKey = apiKey;
     }
 
@@ -173,7 +173,7 @@ final class CurseForgeCatalog {
         if (url != null) {
             return url;
         }
-        URI endpoint = URI.create(api + "mods/" + file.modId() + "/files/" + file.id()
+        URI endpoint = URI.create(apiEndpoint + "mods/" + file.modId() + "/files/" + file.id()
                 + "/download-url");
         String json = store.readText(endpoint, headers());
         DownloadUrl response = Metadata.parse(json, DownloadUrl.class, endpoint.toString());
@@ -314,7 +314,7 @@ final class CurseForgeCatalog {
         var all = new ArrayList<ModJson>();
         int index = 1;
         while (true) {
-            String url = api + "mods/search?gameId=" + GAME_ID + "&classId=" + classId
+            String url = apiEndpoint + "mods/search?gameId=" + GAME_ID + "&classId=" + classId
                     + (slug == null ? "" : "&slug=" + URLEncoder.encode(slug, StandardCharsets.UTF_8))
                     + "&index=" + index + "&pageSize=" + PAGE_SIZE;
             SearchJson response = Metadata.parse(store.readText(URI.create(url), headers()), SearchJson.class, url);
@@ -344,7 +344,7 @@ final class CurseForgeCatalog {
         var all = new ArrayList<FileJson>();
         int index = 1;
         while (true) {
-            String url = api + "mods/" + projectId + "/files?index=" + index
+            String url = apiEndpoint + "mods/" + projectId + "/files?index=" + index
                     + "&pageSize=" + PAGE_SIZE;
             FilesJson response = Metadata.parse(store.readText(URI.create(url), headers()), FilesJson.class, url);
             if (response.data() == null || response.data().isEmpty()) {

@@ -86,7 +86,8 @@ class ThirdPartyInstallerTest {
     @Test
     void forgeRejectsCorruptZip() throws Exception {
         Path corrupt = Files.write(temp.resolve("corrupt.jar"), "not a zip".getBytes(StandardCharsets.UTF_8));
-        assertThrows(IOException.class, () -> installer().forge(temp.resolve("corrupt"), corrupt, vanilla("1.20.1"), false));
+        Metadata.Client vanilla = vanilla("1.20.1");
+        assertThrows(IOException.class, () -> installer().forge(temp.resolve("corrupt"), corrupt, vanilla, false));
     }
 
     @Test
@@ -125,14 +126,15 @@ class ThirdPartyInstallerTest {
     void optiFineInstallerWithoutProfileOrFailingProcessIsRejected() throws Exception {
         Path noProfile = optiFineJar("package optifine;\npublic final class Installer {\n"
                 + "public static void doInstall(java.io.File root) {}\n}\n");
+        Metadata.Client vanilla = vanilla("1.20.1");
         IOException missing = assertThrows(IOException.class,
-                () -> installer().optiFine(temp.resolve("optifine-none"), noProfile, vanilla("1.20.1"), false));
+                () -> installer().optiFine(temp.resolve("optifine-none"), noProfile, vanilla, false));
         assertTrue(missing.getMessage().contains("did not create a profile"), missing.getMessage());
 
         Path failing = optiFineJar("package optifine;\npublic final class Installer {\n"
                 + "public static void doInstall(java.io.File root) { System.exit(3); }\n}\n");
         IOException exit = assertThrows(IOException.class,
-                () -> installer().optiFine(temp.resolve("optifine-fail"), failing, vanilla("1.20.1"), false));
+                () -> installer().optiFine(temp.resolve("optifine-fail"), failing, vanilla, false));
         assertTrue(exit.getMessage().contains("exited with code 3"), exit.getMessage());
     }
 

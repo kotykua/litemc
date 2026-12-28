@@ -50,7 +50,7 @@ final class JavaVersion {
         if (!Files.isRegularFile(release)) {
             return -1;
         }
-        Pattern pattern = Pattern.compile("JAVA_VERSION=\"?(\\d+)(?:\\.\\d+)*\"?");
+        Pattern pattern = Pattern.compile("JAVA_VERSION=\"?(\\d+)");
         for (String line : Files.readAllLines(release)) {
             Matcher matcher = pattern.matcher(line);
             if (matcher.find()) {
