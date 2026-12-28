@@ -48,17 +48,17 @@ final class ModrinthCatalog {
     /**
      * the Modrinth API base URI.
      */
-    private final URI api;
+    private final URI apiEndpoint;
 
     /**
      * Creates a catalog that talks to a Modrinth API endpoint.
      *
      * @param store the artifact store used for HTTP requests
-     * @param api the API endpoint
+     * @param apiEndpoint the API endpoint
      */
-    ModrinthCatalog(ArtifactStore store, URI api) {
+    ModrinthCatalog(ArtifactStore store, URI apiEndpoint) {
         this.store = store;
-        this.api = Objects.requireNonNull(api, "api");
+        this.apiEndpoint = Objects.requireNonNull(apiEndpoint, "apiEndpoint");
     }
 
     /**
@@ -101,7 +101,7 @@ final class ModrinthCatalog {
      */
     List<ModrinthProject> projects(String category) throws IOException, InterruptedException {
         requireCategory(category);
-        URI url = URI.create(api + "search?limit=64&facets="
+        URI url = URI.create(apiEndpoint + "search?limit=64&facets="
                 + URLEncoder.encode("[[" + "\"project_type:" + category + "\"" + "]]", StandardCharsets.UTF_8));
         String json = store.readText(url);
         SearchResult result = Metadata.parse(json, SearchResult.class, url.toString());
@@ -133,7 +133,7 @@ final class ModrinthCatalog {
         Objects.requireNonNull(projectSlug, "projectSlug");
         Objects.requireNonNull(minecraftVersion, "minecraftVersion");
         String filter = "[" + "\"" + minecraftVersion + "\"" + "]";
-        URI url = URI.create(api + "project/" + projectSlug + "/version?game_versions="
+        URI url = URI.create(apiEndpoint + "project/" + projectSlug + "/version?game_versions="
                 + URLEncoder.encode(filter, StandardCharsets.UTF_8));
         String json = store.readText(url);
         VersionJson[] entries = Metadata.parse(json, VersionJson[].class, url.toString());
@@ -597,7 +597,8 @@ final class ModrinthCatalog {
                 String name = entry.getName();
                 if (!entry.isDirectory() && name.startsWith(entryPrefix)) {
                     next++;
-                    Path target = ArtifactStore.resolve(directory, name.substring(entryPrefix.length()));
+                    String relative = name.substring(entryPrefix.length());
+                    Path target = ArtifactStore.resolve(directory, relative);
                     checkInsideDirectory(target, directory);
                     // writing through a leaf symlink would escape the game directory — replace it
                     if (Files.isSymbolicLink(target)) {
@@ -631,13 +632,14 @@ final class ModrinthCatalog {
      * @throws IOException if the target escapes the directory
      */
     private static void checkInsideDirectory(Path target, Path directory) throws IOException {
-        Path parent = target.getParent();
-        if (parent == null) {
-            return;
-        }
-        Files.createDirectories(parent);
-        if (!parent.toRealPath().startsWith(directory.toRealPath())) {
+        Path base = directory.toAbsolutePath().normalize();
+        Path normalized = target.toAbsolutePath().normalize();
+        if (!normalized.startsWith(base)) {
             throw new IOException("Modpack file escapes the game directory: " + target);
+        }
+        Path parent = normalized.getParent();
+        if (parent != null) {
+            Files.createDirectories(parent);
         }
     }
 

@@ -301,18 +301,18 @@ public final class MicrosoftAccount {
                 "RelyingParty", "http://auth.xboxlive.com",
                 "TokenType", "JWT")), "application/json");
         Xbl xbl = parse(xblJson, Xbl.class);
-        String xblToken = required(xbl.token(), "XBL token");
-        String userHash = required(xbl.displayClaims().xui().get(0).uhs(), "XBL user hash");
+        String xblToken = required(xbl.Token(), "XBL token");
+        String userHash = required(xbl.DisplayClaims().xui().get(0).uhs(), "XBL user hash");
 
         String xstsJson = post(http, URI.create(XSTS_AUTHORIZE), json(Map.of(
                 "Properties", Map.of("SandboxId", "RETAIL", "UserTokens", List.of(xblToken)),
                 "RelyingParty", "rp://api.minecraftservices.com/",
                 "TokenType", "JWT")), "application/json");
         Xsts xsts = parse(xstsJson, Xsts.class);
-        String xstsToken = required(xsts.token(), "XSTS token");
+        String xstsToken = required(xsts.Token(), "XSTS token");
         String xuid = "";
-        if (xsts.displayClaims() != null && !xsts.displayClaims().xui().isEmpty()) {
-            xuid = xsts.displayClaims().xui().get(0).xid() == null ? "" : xsts.displayClaims().xui().get(0).xid();
+        if (xsts.DisplayClaims() != null && !xsts.DisplayClaims().xui().isEmpty()) {
+            xuid = xsts.DisplayClaims().xui().get(0).xid() == null ? "" : xsts.DisplayClaims().xui().get(0).xid();
         }
 
         String mcJson = post(http, URI.create(MINECRAFT_LOGIN), json(Map.of(
@@ -666,13 +666,6 @@ public final class MicrosoftAccount {
      * @param DisplayClaims the display claims (user hash)
      */
     record Xbl(String Token, XblClaims DisplayClaims) {
-        String token() {
-            return Token;
-        }
-
-        XblClaims displayClaims() {
-            return DisplayClaims;
-        }
     }
 
     /**
@@ -699,13 +692,6 @@ public final class MicrosoftAccount {
      * @param DisplayClaims the display claims (xuid)
      */
     record Xsts(String Token, XstsClaims DisplayClaims) {
-        String token() {
-            return Token;
-        }
-
-        XstsClaims displayClaims() {
-            return DisplayClaims;
-        }
     }
 
     /**

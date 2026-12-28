@@ -122,6 +122,9 @@ final class JdkInstaller {
         try {
             extract(archive, jdkHome);
         } catch (Exception extractionFailure) {
+            if (extractionFailure instanceof InterruptedException) {
+                Thread.currentThread().interrupt();
+            }
             try {
                 Files.walkFileTree(jdkHome, new SimpleFileVisitor<>() {
                     @Override
@@ -190,6 +193,9 @@ final class JdkInstaller {
         try {
             Process probe = processRunner.start(List.of("tar", "--version"));
             return probe.waitFor(5, TimeUnit.SECONDS) && probe.exitValue() == 0;
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            return false;
         } catch (Exception ignored) {
             return false;
         }
