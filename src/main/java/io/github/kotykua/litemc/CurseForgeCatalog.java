@@ -152,7 +152,7 @@ final class CurseForgeCatalog {
             }
             String[] fileChecksums = checksums(entry.hashes());
             files.add(new CurseForgeFile(entry.id(), entry.modId(), entry.fileName(),
-                    releaseType(entry.releaseType()), gameVersions, entry.isAvailable(), entry.isServerPack(),
+                    releaseType(entry.releaseType()), gameVersions, true, false,
                     entry.downloadUrl(), fileChecksums[0], fileChecksums[1], entry.fileLength()));
         }
         return List.copyOf(files);
@@ -173,7 +173,7 @@ final class CurseForgeCatalog {
         if (url != null) {
             return url;
         }
-        URI endpoint = URI.create(api.toString() + "mods/" + file.modId() + "/files/" + file.id()
+        URI endpoint = URI.create(api + "mods/" + file.modId() + "/files/" + file.id()
                 + "/download-url");
         String json = store.readText(endpoint, headers());
         DownloadUrl response = Metadata.parse(json, DownloadUrl.class, endpoint.toString());
@@ -314,7 +314,7 @@ final class CurseForgeCatalog {
         var all = new ArrayList<ModJson>();
         int index = 1;
         while (true) {
-            String url = api.toString() + "mods/search?gameId=" + GAME_ID + "&classId=" + classId
+            String url = api + "mods/search?gameId=" + GAME_ID + "&classId=" + classId
                     + (slug == null ? "" : "&slug=" + URLEncoder.encode(slug, StandardCharsets.UTF_8))
                     + "&index=" + index + "&pageSize=" + PAGE_SIZE;
             SearchJson response = Metadata.parse(store.readText(URI.create(url), headers()), SearchJson.class, url);
@@ -344,7 +344,7 @@ final class CurseForgeCatalog {
         var all = new ArrayList<FileJson>();
         int index = 1;
         while (true) {
-            String url = api.toString() + "mods/" + projectId + "/files?index=" + index
+            String url = api + "mods/" + projectId + "/files?index=" + index
                     + "&pageSize=" + PAGE_SIZE;
             FilesJson response = Metadata.parse(store.readText(URI.create(url), headers()), FilesJson.class, url);
             if (response.data() == null || response.data().isEmpty()) {
@@ -401,7 +401,7 @@ final class CurseForgeCatalog {
     }
 
     /**
-     * A CurseForge file from the files response.
+     * A CurseForge file from the file list response.
      *
      * @param id the file ID
      * @param modId the ID of the project the file belongs to

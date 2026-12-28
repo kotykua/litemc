@@ -19,11 +19,11 @@ public record ModrinthVersion(String id, String versionNumber, String versionTyp
      * Creates a version, validating the required fields.
      */
     public ModrinthVersion {
-        id = Objects.requireNonNull(id, "version ID");
-        versionNumber = Objects.requireNonNull(versionNumber, "version number");
-        versionType = Objects.requireNonNull(versionType, "version type");
-        gameVersions = Objects.requireNonNull(gameVersions, "game versions");
-        loaders = Objects.requireNonNull(loaders, "loaders");
-        files = Objects.requireNonNull(files, "files");
+        Objects.requireNonNull(id, "version ID");
+        Objects.requireNonNull(versionNumber, "version number");
+        Objects.requireNonNull(versionType, "version type");
+        Objects.requireNonNull(gameVersions, "game versions");
+        Objects.requireNonNull(loaders, "loaders");
+        Objects.requireNonNull(files, "files");
     }
 }

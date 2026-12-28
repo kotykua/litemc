@@ -18,8 +18,8 @@ public record ModrinthFile(String filename, String url, String sha1, String sha5
      * Creates a file, validating the required fields and checksum formats.
      */
     public ModrinthFile {
-        filename = Objects.requireNonNull(filename, "file name");
-        url = Objects.requireNonNull(url, "file URL");
+        Objects.requireNonNull(filename, "file name");
+        Objects.requireNonNull(url, "file URL");
         if (sha1 != null && !sha1.matches("[0-9a-fA-F]{40}")) {
             throw new IllegalArgumentException("Invalid SHA-1 checksum for " + filename);
         }

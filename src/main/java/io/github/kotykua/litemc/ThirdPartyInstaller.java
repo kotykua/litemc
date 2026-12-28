@@ -95,7 +95,6 @@ final class ThirdPartyInstaller {
      * Reads a text entry from a zip archive.
      *
      * @param zip the archive
-     * @param name the entry name
      * @return the entry contents as UTF-8 text
      * @throws IOException if the entry is missing or cannot be read
      */
@@ -179,7 +178,7 @@ final class ThirdPartyInstaller {
 
     /**
      * Runs the Forge installer for the given vanilla version and returns
-     * the produced profile. Old-style installers (with a bundled install
+     * the produced profile. Old-style installers (with a bundled
      * profile JSON) are handled by {@link #oldForge}. The installation
      * directory is reused when it already contains a finished profile,
      * otherwise the client jar is seeded and the installer jar is run.

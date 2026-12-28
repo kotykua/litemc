@@ -25,8 +25,8 @@ public record CurseForgeFile(long id, long modId, String fileName, String releas
      * Creates a file, validating the required fields and checksum formats.
      */
     public CurseForgeFile {
-        fileName = Objects.requireNonNull(fileName, "file name");
-        gameVersions = Objects.requireNonNull(gameVersions, "game versions");
+        Objects.requireNonNull(fileName, "file name");
+        Objects.requireNonNull(gameVersions, "game versions");
         if (sha1 != null && !sha1.matches("[0-9a-fA-F]{40}")) {
             throw new IllegalArgumentException("Invalid SHA-1 checksum for " + fileName);
         }

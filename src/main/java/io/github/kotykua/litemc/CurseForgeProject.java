@@ -16,8 +16,8 @@ public record CurseForgeProject(String id, String name, String slug, long gameId
      * Creates a project, validating the required fields.
      */
     public CurseForgeProject {
-        id = Objects.requireNonNull(id, "project ID");
-        name = Objects.requireNonNull(name, "project name");
-        slug = Objects.requireNonNull(slug, "project slug");
+        Objects.requireNonNull(id, "project ID");
+        Objects.requireNonNull(name, "project name");
+        Objects.requireNonNull(slug, "project slug");
     }
 }

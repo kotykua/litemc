@@ -22,6 +22,8 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.zip.ZipInputStream;
 
+import org.jetbrains.annotations.NotNull;
+
 import static io.github.kotykua.litemc.Metadata.required;
 
 /**
@@ -138,13 +140,15 @@ public final class Installation {
         try {
             Files.walkFileTree(root, new SimpleFileVisitor<>() {
                 @Override
-                public FileVisitResult visitFile(Path file, BasicFileAttributes attributes) throws IOException {
+                @NotNull
+                public FileVisitResult visitFile(@NotNull Path file, @NotNull BasicFileAttributes attributes) throws IOException {
                     Files.delete(file);
                     return FileVisitResult.CONTINUE;
                 }
 
                 @Override
-                public FileVisitResult postVisitDirectory(Path directory, IOException failure) throws IOException {
+                @NotNull
+                public FileVisitResult postVisitDirectory(@NotNull Path directory, @NotNull IOException failure) throws IOException {
                     if (failure != null) {
                         throw failure;
                     }

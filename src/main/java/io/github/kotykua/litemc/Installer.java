@@ -171,8 +171,7 @@ final class Installer {
 
     /**
      * Installs a client version into its game directory, using the given
-     * vanilla metadata for the client JAR download and the given libraries
-     * directory.
+     * vanilla metadata for the client JAR download and the given libraries directory.
      *
      * @param client the client metadata (possibly merged with loader info)
      * @param vanilla the vanilla metadata (source of the client JAR download)
