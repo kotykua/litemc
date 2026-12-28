@@ -45,7 +45,13 @@ final class ModrinthCatalog {
     static final Set<String> DOWNLOAD_HOSTS =
             Set.of("cdn.modrinth.com", "github.com", "raw.githubusercontent.com", "gitlab.com");
 
+    /**
+     * the artifact store used for downloads.
+     */
     private final ArtifactStore store;
+    /**
+     * the Modrinth API base URI.
+     */
     private final URI api;
 
     /**

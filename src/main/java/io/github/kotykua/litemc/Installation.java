@@ -38,9 +38,13 @@ public final class Installation {
     /** Offline access token value used for offline mode. */
     private static final String OFFLINE_ACCESS_TOKEN = "0";
 
+    /** The version info of the installed Minecraft version. */
     private final VersionInfo version;
+    /** The version metadata of the installed client. */
     private final Metadata.Client client;
+    /** The platform the client was installed for. */
     private final Platform platform;
+    /** The directory layout of the installation. */
     private final Layout layout;
 
     /**

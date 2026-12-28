@@ -24,19 +24,61 @@ public final class MinecraftLauncher {
     /** The Mojang version content base URL. */
     private static final URI OBJECTS = URI.create("https://resources.download.minecraft.net/");
 
+    /**
+     * the cache directory holding downloaded files.
+     */
     private final Path cacheDirectory;
+    /**
+     * the Minecraft version manifest URI.
+     */
     private final URI manifestUri;
+    /**
+     * the artifact store used for downloads.
+     */
     private final ArtifactStore store;
+    /**
+     * the client installer.
+     */
     private final Installer installer;
+    /**
+     * the platform used when filtering libraries.
+     */
     private final Platform platform;
+    /**
+     * the loader catalogs.
+     */
     private final LoaderCatalog loaders;
+    /**
+     * the OptiFine catalog.
+     */
     private final OptiFineCatalog optiFine;
+    /**
+     * the Modrinth catalog.
+     */
     private final ModrinthCatalog modrinth;
+    /**
+     * the CurseForge catalog.
+     */
     private final CurseForgeCatalog curseForge;
+    /**
+     * the third-party installer (Forge/OptiFine/LiteLoader).
+     */
     private final ThirdPartyInstaller thirdParty;
+    /**
+     * the JDK catalog.
+     */
     private final JdkCatalog jdkCatalog;
+    /**
+     * the JDK installer.
+     */
     private final JdkInstaller jdkInstaller;
+    /**
+     * the Microsoft login function, replaceable for tests.
+     */
     volatile MicrosoftLogin microsoftLogin = MicrosoftAccount::login;
+    /**
+     * the cached version catalog snapshot.
+     */
     private volatile CatalogSnapshot snapshot;
 
     /**
@@ -598,7 +640,7 @@ public final class MinecraftLauncher {
     /**
      * Installs a Modrinth modpack (.mrpack) into the game directory,
      * reporting progress through the listener. Optional pack files are
-     * installed; use {@link #installModpack(String, String, Path, Path, Consumer, boolean)}
+     * installed; use {@link #installModpack(String, String, Path, Consumer, boolean)}
      * to skip them.
      *
      * @param projectSlug the modpack project slug

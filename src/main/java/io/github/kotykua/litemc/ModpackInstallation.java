@@ -15,6 +15,9 @@ import java.util.Objects;
  */
 public record ModpackInstallation(Installation installation, MrpackIndex index,
                                   List<Path> files) {
+    /**
+     * Creates a modpack installation, validating the required fields.
+     */
     public ModpackInstallation {
         Objects.requireNonNull(installation, "installation");
         Objects.requireNonNull(index, "index");

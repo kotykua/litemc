@@ -14,9 +14,18 @@ import java.util.Objects;
 final class JdkCatalog {
     /** The Adoptium API endpoint for the latest JDK assets. */
     static final String ADOPTIUM_LATEST = "https://api.adoptium.net/v3/assets/latest/";
+    /**
+     * the shared JSON parser.
+     */
     private static final Gson GSON = new Gson();
 
+    /**
+     * the artifact store used for HTTP requests.
+     */
     private final ArtifactStore store;
+    /**
+     * the Adoptium API endpoint.
+     */
     private final URI adoptiumApi;
 
     /**

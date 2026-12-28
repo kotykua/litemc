@@ -40,8 +40,17 @@ final class CurseForgeCatalog {
     /** How many results a single search or files page returns. */
     private static final int PAGE_SIZE = 50;
 
+    /**
+     * the artifact store used for downloads.
+     */
     private final ArtifactStore store;
+    /**
+     * the CurseForge API base URI.
+     */
     private final URI api;
+    /**
+     * the CurseForge API key, or null when unauthenticated.
+     */
     private final String apiKey;
 
     /**
@@ -351,6 +360,9 @@ final class CurseForgeCatalog {
         return all;
     }
 
+    /**
+     * Builds the request headers, including the API key when set.
+     */
     private Map<String, String> headers() {
         if (apiKey == null) {
             return Map.of();

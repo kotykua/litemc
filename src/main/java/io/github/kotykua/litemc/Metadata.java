@@ -18,8 +18,14 @@ import java.util.Map;
  * indexes, libraries, and launch arguments.
  */
 final class Metadata {
+    /**
+     * the shared JSON parser.
+     */
     private static final Gson GSON = new GsonBuilder().setStrictness(Strictness.STRICT).create();
 
+    /**
+     * Prevents instantiation.
+     */
     private Metadata() {
     }
 

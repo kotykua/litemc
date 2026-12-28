@@ -18,8 +18,17 @@ final class OptiFineCatalog {
     /** The BMCLAPI OptiFine endpoint. */
     static final URI BMCLAPI = URI.create("https://bmclapi2.bangbang93.com/optifine/");
 
+    /**
+     * the cache directory holding OptiFine installers.
+     */
     private final Path cache;
+    /**
+     * the artifact store used for downloads.
+     */
     private final ArtifactStore store;
+    /**
+     * the BMCLAPI base URI.
+     */
     private final URI api;
 
     /**

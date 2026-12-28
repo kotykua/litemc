@@ -14,6 +14,9 @@ import java.util.Objects;
  */
 public record ModrinthFile(String filename, String url, String sha1, String sha512,
                            Long size, boolean primary) {
+    /**
+     * Creates a file, validating the required fields and checksum formats.
+     */
     public ModrinthFile {
         filename = Objects.requireNonNull(filename, "file name");
         url = Objects.requireNonNull(url, "file URL");

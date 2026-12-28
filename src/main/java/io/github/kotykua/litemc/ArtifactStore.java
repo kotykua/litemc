@@ -30,6 +30,9 @@ final class ArtifactStore {
     /** Hosts that LiteLoader downloads may redirect to. */
     private static final Set<String> LITELOADER_HOSTS =
             Set.of("dl.liteloader.com", "redirector.liteloader.com", "repo.mumfrey.com");
+    /**
+     * the HTTP client used for downloads.
+     */
     private final HttpClient http;
 
     /**
@@ -485,6 +488,9 @@ final class ArtifactStore {
      * An HTTP failure with its status code, used to decide whether a retry makes sense.
      */
     private static final class HttpFailure extends IOException {
+        /**
+         * the HTTP status code of the failed response.
+         */
         private final int status;
 
         /**

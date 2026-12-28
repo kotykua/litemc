@@ -11,6 +11,9 @@ import java.util.Objects;
  * @param type project type (e.g. {@code mod}, {@code resourcepack})
  */
 public record ModrinthProject(String id, String slug, String title, String type) {
+    /**
+     * Creates a project, validating the required fields.
+     */
     public ModrinthProject {
         id = Objects.requireNonNull(id, "project ID");
         slug = Objects.requireNonNull(slug, "project slug");

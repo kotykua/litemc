@@ -15,6 +15,9 @@ import java.util.Objects;
 public record LaunchOptions(Path javaExecutable, int maxMemoryMiB, Resolution resolution,
                             List<String> extraJvmArguments) {
 
+    /**
+     * Creates launch options, validating the heap size and normalizing the Java executable path.
+     */
     public LaunchOptions {
         javaExecutable = Objects.requireNonNull(javaExecutable, "javaExecutable").toAbsolutePath().normalize();
         if (maxMemoryMiB <= 0) {
@@ -40,6 +43,9 @@ public record LaunchOptions(Path javaExecutable, int maxMemoryMiB, Resolution re
      * @param height height in pixels
      */
     public record Resolution(int width, int height) {
+        /**
+         * Creates a resolution, validating the dimensions.
+         */
         public Resolution {
             if (width <= 0 || height <= 0) {
                 throw new IllegalArgumentException("Width and height must be positive");

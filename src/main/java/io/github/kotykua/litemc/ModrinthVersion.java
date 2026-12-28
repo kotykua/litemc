@@ -15,6 +15,9 @@ import java.util.Objects;
  */
 public record ModrinthVersion(String id, String versionNumber, String versionType,
                               List<String> gameVersions, List<String> loaders, List<ModrinthFile> files) {
+    /**
+     * Creates a version, validating the required fields.
+     */
     public ModrinthVersion {
         id = Objects.requireNonNull(id, "version ID");
         versionNumber = Objects.requireNonNull(versionNumber, "version number");
