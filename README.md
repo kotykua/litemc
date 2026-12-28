@@ -5,7 +5,7 @@
 **A Java library for building Minecraft: Java Edition launchers.**
 
 Install vanilla and modded clients into isolated game directories and launch them
-with an offline nickname or a Microsoft (Xbox) account — no bundled launcher
+with an offline nickname or a Microsoft (Xbox) account - no bundled launcher
 executable, just a small library for *your* launcher.
 
 [![Maven Central](https://img.shields.io/maven-central/v/io.github.kotykua/litemc?style=for-the-badge&logo=apachemaven&logoColor=white&label=Maven%20Central&color=C71A36)](https://central.sonatype.com/artifact/io.github.kotykua/litemc)
@@ -34,15 +34,15 @@ executable, just a small library for *your* launcher.
 
 ## ✨ Features
 
-- 📦 **Vanilla clients** — install any version from Mojang's manifest (release, snapshot, old_beta, old_alpha) with SHA-1-verified downloads.
-- 🔌 **Mod loaders** — Forge, NeoForge, Fabric, Quilt, and LiteLoader via their official metadata APIs and installers.
-- 🌫️ **OptiFine** — build discovery via BMCLAPI with server-checksum verification and installer JAR validation; local installer JARs work too.
-- 🧩 **Modrinth content** — mods, resource packs, data packs, shaders, and modpacks installed into the right game-folder automatically.
-- 🧩 **CurseForge content** — mods, modpacks, resource packs, shaders, worlds, and data packs installed into the right game-folder automatically.
-- ☕ **JDK management** — fetch Eclipse Temurin JDKs from Adoptium, either a specific major version or the one a game version requires.
-- 🔐 **Microsoft accounts** — browser sign-in (OAuth 2.0 + PKCE), Xbox Live/XSTS token exchange, persisted accounts with token refresh.
-- 🎮 **Client launch** — offline nickname or online account; `LaunchOptions` controls heap size, window resolution, and extra JVM flags.
-- ⚙️ **Reliable downloads** — 16 parallel downloads, MD5/SHA-1/SHA-256 + size verification, atomic file replacement, retries, HTTPS-only redirect chains.
+- 📦 **Vanilla clients** - install any version from Mojang's manifest (release, snapshot, old_beta, old_alpha) with SHA-1-verified downloads.
+- 🔌 **Mod loaders** - Forge, NeoForge, Fabric, Quilt, and LiteLoader via their official metadata APIs and installers.
+- 🌫️ **OptiFine** - build discovery via BMCLAPI with server-checksum verification and installer JAR validation; local installer JARs work too.
+- 🧩 **Modrinth content** - mods, resource packs, data packs, shaders, and modpacks installed into the right game-folder automatically.
+- 🧩 **CurseForge content** - mods, modpacks, resource packs, shaders, worlds, and data packs installed into the right game-folder automatically.
+- ☕ **JDK management** - fetch Eclipse Temurin JDKs from Adoptium, either a specific major version or the one a game version requires.
+- 🔐 **Microsoft accounts** - browser sign-in (OAuth 2.0 + PKCE), Xbox Live/XSTS token exchange, persisted accounts with token refresh.
+- 🎮 **Client launch** - offline nickname or online account; `LaunchOptions` controls heap size, window resolution, and extra JVM flags.
+- ⚙️ **Reliable downloads** - 16 parallel downloads, MD5/SHA-1/SHA-256 + size verification, atomic file replacement, retries, HTTPS-only redirect chains.
 
 ## 📋 Requirements
 
@@ -50,13 +50,13 @@ executable, just a small library for *your* launcher.
 |---|---|
 | **Java** | 17+ (for the library; the game's own Java is handled by `installJdk…()`) |
 | **OS** | Windows, macOS, Linux |
-| **Dependencies** | [Gson](https://github.com/google/gson) — the only one |
+| **Dependencies** | [Gson](https://github.com/google/gson) - the only one |
 | **Network** | needed on first install; manifests, metadata, and files are cached afterwards |
 | **`tar`** | required on Linux/macOS to unpack `.tar.gz` JDK archives |
 
 ## 📦 Installation
 
-LiteMC is on [Maven Central](https://central.sonatype.com/artifact/io.github.kotykua/litemc) — no extra repositories needed.
+LiteMC is on [Maven Central](https://central.sonatype.com/artifact/io.github.kotykua/litemc) - no extra repositories needed.
 
 <details open>
 <summary><b>Gradle (Kotlin DSL)</b></summary>
@@ -174,7 +174,7 @@ All public classes live in `io.github.kotykua.litemc`.
 | Class | Purpose |
 |---|---|
 | `MinecraftLauncher` | Entry point: version catalog, installation, loaders, OptiFine, Modrinth, CurseForge, JDKs, Microsoft sign-in |
-| `Installation` | A prepared client in its own game directory — `launch(options, nickname)` or `launch(options, account)` |
+| `Installation` | A prepared client in its own game directory - `launch(options, nickname)` or `launch(options, account)` |
 | `LaunchOptions` (+ `Resolution`) | Java executable, max heap (MiB), optional resolution, extra JVM arguments |
 | `VersionCatalog` | `latestRelease()`, `latestSnapshot()`, `versions()`, `require(id)` |
 | `VersionInfo` | Version ID, type, required Java major version |
@@ -185,7 +185,7 @@ All public classes live in `io.github.kotykua.litemc`.
 | `MicrosoftAccount` / `MicrosoftLoginProgress` | Sign-in, `save` / `load` / `refresh`; login stages |
 | `InstallProgress` | Per-file progress: `completed()`, `total()`, `file()`, `downloaded()` |
 
-I/O methods throw `IOException` / `InterruptedException`; unknown IDs or invalid arguments fail with `IllegalArgumentException`. Everything else — download plumbing, metadata parsing, third-party installer runners — is package-private.
+I/O methods throw `IOException` / `InterruptedException`; unknown IDs or invalid arguments fail with `IllegalArgumentException`. Everything else - download plumbing, metadata parsing, third-party installer runners - is package-private.
 
 ### 🗂️ Cache layout
 
@@ -206,12 +206,12 @@ cache/
 
 ## 🔒 Security & Reliability
 
-- **HTTPS-only downloads** — every hop of every redirect chain is re-validated.
-- **Checksums everywhere** — MD5 / SHA-1 / SHA-256 plus file size, verified *before* a file is moved into place; Maven artifacts without a checksum require a trusted `.sha1` sidecar.
-- **Atomic writes & retries** — temp file → atomic move, transient failures retried with backoff, 16 parallel downloads.
-- **Zip-Slip-safe extraction** — natives and JDK archives cannot escape their target directory; metadata paths are validated against traversal.
-- **OAuth 2.0 + PKCE (S256)** — random `state`, loopback-only redirect receiver; account files are `0600` on POSIX.
-- **Offline-friendly** — cached manifests and loader catalogs are used when the network is unavailable.
+- **HTTPS-only downloads** - every hop of every redirect chain is re-validated.
+- **Checksums everywhere** - MD5 / SHA-1 / SHA-256 plus file size, verified *before* a file is moved into place; Maven artifacts without a checksum require a trusted `.sha1` sidecar.
+- **Atomic writes & retries** - temp file → atomic move, transient failures retried with backoff, 16 parallel downloads.
+- **Zip-Slip-safe extraction** - natives and JDK archives cannot escape their target directory; metadata paths are validated against traversal.
+- **OAuth 2.0 + PKCE (S256)** - random `state`, loopback-only redirect receiver; account files are `0600` on POSIX.
+- **Offline-friendly** - cached manifests and loader catalogs are used when the network is unavailable.
 
 ## 🛠️ Building from Source
 
@@ -233,7 +233,7 @@ Publishing a release (maintainers, GPG-signed to Maven Central):
 
 ## 📄 License
 
-LiteMC is released under the **Apache License 2.0** — see [LICENSE](LICENSE) for the full text.
+LiteMC is released under the **Apache License 2.0** - see [LICENSE](LICENSE) for the full text.
 
 > LiteMC is not an official Minecraft product and is not approved by or associated with Mojang or Microsoft.
 
