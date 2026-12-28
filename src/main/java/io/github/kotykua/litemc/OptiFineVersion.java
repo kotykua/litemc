@@ -7,10 +7,10 @@ import java.util.regex.Pattern;
  * An OptiFine version from the BMCLAPI catalog.
  *
  * @param minecraftVersion the Minecraft version this OptiFine version targets
- * @param type the OptiFine build type, e.g. {@code release} or {@code preview}
- * @param patch the OptiFine patch version
- * @param filename the file name of the OptiFine installer, if provided
- * @param forge additional build information (e.g. the word {@code forge}), may be null
+ * @param type             the OptiFine build type, e.g. {@code release} or {@code preview}
+ * @param patch            the OptiFine patch version
+ * @param filename         the file name of the OptiFine installer, if provided
+ * @param forge            additional build information (e.g. the word {@code forge}), may be null
  */
 public record OptiFineVersion(String minecraftVersion, String type, String patch, String filename, String forge) {
     /**

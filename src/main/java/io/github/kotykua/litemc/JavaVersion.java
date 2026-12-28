@@ -14,7 +14,9 @@ import java.util.regex.Pattern;
  * Detects the major Java version of a Java installation.
  */
 final class JavaVersion {
-    /** Timeout for the {@code java -version} probe, in seconds. */
+    /**
+     * Timeout for the {@code java -version} probe, in seconds.
+     */
     private static final int VERSION_PROBE_TIMEOUT_SECONDS = 10;
 
     /**

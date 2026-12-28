@@ -10,7 +10,16 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class PlatformTest {
 
-    @Test void platformBitsAndOrderedOsRules() throws Exception {
+    private static void restoreProperty(String key, String value) {
+        if (value == null) {
+            System.clearProperty(key);
+        } else {
+            System.setProperty(key, value);
+        }
+    }
+
+    @Test
+    void platformBitsAndOrderedOsRules() throws Exception {
         Platform linux = new Platform("linux", "6.8.1", "amd64");
         assertEquals("64", linux.bits());
         assertEquals("32", new Platform("windows", "10", "x86").bits());
@@ -29,7 +38,8 @@ class PlatformTest {
         assertThrows(IOException.class, () -> linux.allows(List.of(new Metadata.Rule("maybe", null, null)), Map.of()));
     }
 
-    @Test void platformCurrentMapsSupportedSystemsAndRejectsUnknownSystems() {
+    @Test
+    void platformCurrentMapsSupportedSystemsAndRejectsUnknownSystems() {
         String previousName = System.getProperty("os.name");
         String previousVersion = System.getProperty("os.version");
         String previousArch = System.getProperty("os.arch");
@@ -55,19 +65,12 @@ class PlatformTest {
         }
     }
 
-    @Test void platformFeatureRulesDefaultMissingFeaturesToFalse() throws Exception {
+    @Test
+    void platformFeatureRulesDefaultMissingFeaturesToFalse() throws Exception {
         Platform platform = new Platform("osx", "14.0", "aarch64");
         assertTrue(platform.allows(List.of(new Metadata.Rule("allow", null, Map.of("demo", true))), Map.of("demo", true)));
         assertFalse(platform.allows(List.of(new Metadata.Rule("allow", null, Map.of("demo", true))), Map.of()));
         assertTrue(platform.allows(List.of(new Metadata.Rule("allow", null, Map.of("demo", false))), Map.of()));
         assertTrue(platform.allows(List.of(new Metadata.Rule("allow", null, Map.of())), null));
-    }
-
-    private static void restoreProperty(String key, String value) {
-        if (value == null) {
-            System.clearProperty(key);
-        } else {
-            System.setProperty(key, value);
-        }
     }
 }

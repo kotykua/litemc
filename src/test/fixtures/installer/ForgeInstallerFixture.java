@@ -3,12 +3,15 @@ package fixtures;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
-/** Standalone fixture copied into generated Forge installer JARs by ThirdPartyInstallerTest. */
+/**
+ * Standalone fixture copied into generated Forge installer JARs by ThirdPartyInstallerTest.
+ */
 public final class ForgeInstallerFixture {
     /**
      * Prevents instantiation.
      */
-    private ForgeInstallerFixture() {}
+    private ForgeInstallerFixture() {
+    }
 
     /**
      * Writes the Forge profile JSON for the install directory given as the second argument.

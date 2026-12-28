@@ -19,7 +19,9 @@ import org.jetbrains.annotations.NotNull;
  * Downloads and extracts Eclipse Temurin JDK archives into the cache directory.
  */
 final class JdkInstaller {
-    /** The directory (inside the cache) where JDKs are installed. */
+    /**
+     * The directory (inside the cache) where JDKs are installed.
+     */
     private static final String JDK_ROOT = "jdks";
 
     /**
@@ -39,7 +41,7 @@ final class JdkInstaller {
      * Creates an installer that starts external processes directly.
      *
      * @param cacheDirectory the cache directory
-     * @param store the artifact store used for downloads
+     * @param store          the artifact store used for downloads
      */
     JdkInstaller(Path cacheDirectory, ArtifactStore store) {
         this(cacheDirectory, store, command -> new ProcessBuilder(command).start());
@@ -49,8 +51,8 @@ final class JdkInstaller {
      * Creates an installer that starts external processes through the given runner.
      *
      * @param cacheDirectory the cache directory
-     * @param store the artifact store used for downloads
-     * @param processRunner the process runner (injectable for tests)
+     * @param store          the artifact store used for downloads
+     * @param processRunner  the process runner (injectable for tests)
      */
     JdkInstaller(Path cacheDirectory, ArtifactStore store, ProcessRunner processRunner) {
         this.cacheDirectory = Objects.requireNonNull(cacheDirectory, "cacheDirectory").toAbsolutePath().normalize();
@@ -63,7 +65,7 @@ final class JdkInstaller {
      * so that the JDK contents end up directly in the target directory.
      *
      * @param archive the ZIP archive
-     * @param target the JDK home directory
+     * @param target  the JDK home directory
      * @throws IOException if an entry escapes the target directory or extraction fails
      */
     private static void extractZip(Path archive, Path target) throws IOException {
@@ -157,7 +159,7 @@ final class JdkInstaller {
      * through the external {@code tar} utility.
      *
      * @param archive the archive to extract
-     * @param target the JDK home directory
+     * @param target  the JDK home directory
      * @throws IOException if extraction fails or {@code tar} is unavailable
      */
     private void extract(Path archive, Path target) throws IOException, InterruptedException {

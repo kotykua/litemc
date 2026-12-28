@@ -4,12 +4,15 @@ import java.io.File;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
-/** Installer implementation packaged into a generated OptiFine fixture JAR. */
+/**
+ * Installer implementation packaged into a generated OptiFine fixture JAR.
+ */
 public final class Installer {
     /**
      * Prevents instantiation.
      */
-    private Installer() {}
+    private Installer() {
+    }
 
     /**
      * Writes the OptiFine profile JSON into the given root directory.

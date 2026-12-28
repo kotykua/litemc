@@ -37,6 +37,42 @@ class MicrosoftAccountTest {
     @TempDir
     Path temp;
 
+    private static HttpClient http() {
+        return HttpClient.newHttpClient();
+    }
+
+    private static StubHttpClient.Reply ok(String body) {
+        return StubHttpClient.Reply.ok(body.getBytes(StandardCharsets.UTF_8));
+    }
+
+    private static MicrosoftLoginProgress awaitStage(List<MicrosoftLoginProgress> progress,
+                                                     MicrosoftLoginProgress.Stage stage) throws InterruptedException {
+        for (int attempt = 0; attempt < 500; attempt++) {
+            for (MicrosoftLoginProgress item : progress) {
+                if (item.stage() == stage) {
+                    return item;
+                }
+            }
+            Thread.sleep(20L);
+        }
+        throw new AssertionError("Missing progress stage: " + stage);
+    }
+
+    private static boolean containsStage(List<MicrosoftLoginProgress> progress, MicrosoftLoginProgress.Stage stage) {
+        return progress.stream().anyMatch(item -> item.stage() == stage);
+    }
+
+    private static String queryParam(String query, String name) {
+        for (String pair : query.split("&")) {
+            int index = pair.indexOf('=');
+            String key = index < 0 ? pair : pair.substring(0, index);
+            if (key.equals(name)) {
+                return index < 0 ? "" : pair.substring(index + 1);
+            }
+        }
+        throw new AssertionError("Missing query parameter: " + name);
+    }
+
     @Test
     void loginExchangesCodeThroughXboxLiveAndFetchesProfile() throws Exception {
         AtomicInteger tokenCalls = new AtomicInteger();
@@ -255,13 +291,16 @@ class MicrosoftAccountTest {
 
     @Test
     void loginRejectsNullArguments() {
-        assertThrows(NullPointerException.class, () -> MicrosoftAccount.login(null, item -> {}));
+        assertThrows(NullPointerException.class, () -> MicrosoftAccount.login(null, item -> {
+        }));
         assertThrows(NullPointerException.class,
                 () -> MicrosoftAccount.login("client-id", null));
         assertThrows(NullPointerException.class,
-                () -> MicrosoftAccount.login(http(), null, item -> {}));
+                () -> MicrosoftAccount.login(http(), null, item -> {
+                }));
         assertThrows(NullPointerException.class,
-                () -> MicrosoftAccount.login(null, null, item -> {}));
+                () -> MicrosoftAccount.login(null, null, item -> {
+                }));
     }
 
     @Test
@@ -421,6 +460,8 @@ class MicrosoftAccountTest {
         }
     }
 
+    // --- helpers ---
+
     @Test
     void profileFetchReportsHttpErrors() throws Exception {
         StubHttpClient client = new StubHttpClient(request -> {
@@ -524,7 +565,8 @@ class MicrosoftAccountTest {
             MicrosoftAccount.httpClient(); // ensure the class is initialized before providers disappear
             StubHttpClient client = new StubHttpClient(request -> ok("{}"));
             IOException failure = assertThrows(IOException.class,
-                    () -> MicrosoftAccount.login(client, "test-client", item -> {}));
+                    () -> MicrosoftAccount.login(client, "test-client", item -> {
+                    }));
             assertTrue(failure.getMessage().contains("SHA-256 is unavailable"), failure.getMessage());
         } finally {
             for (int i = 0; i < providers.length; i++) {
@@ -542,44 +584,6 @@ class MicrosoftAccountTest {
         assertThrows(IllegalStateException.class,
                 () -> new MicrosoftAccount(http(), "client", "Player", "uuid", null, "refresh", null));
         assertEquals("", new MicrosoftAccount(http(), "client", "Player", "uuid", "token", "refresh", null).xuid());
-    }
-
-    // --- helpers ---
-
-    private static HttpClient http() {
-        return HttpClient.newHttpClient();
-    }
-
-    private static StubHttpClient.Reply ok(String body) {
-        return StubHttpClient.Reply.ok(body.getBytes(StandardCharsets.UTF_8));
-    }
-
-    private static MicrosoftLoginProgress awaitStage(List<MicrosoftLoginProgress> progress,
-                                                     MicrosoftLoginProgress.Stage stage) throws InterruptedException {
-        for (int attempt = 0; attempt < 500; attempt++) {
-            for (MicrosoftLoginProgress item : progress) {
-                if (item.stage() == stage) {
-                    return item;
-                }
-            }
-            Thread.sleep(20L);
-        }
-        throw new AssertionError("Missing progress stage: " + stage);
-    }
-
-    private static boolean containsStage(List<MicrosoftLoginProgress> progress, MicrosoftLoginProgress.Stage stage) {
-        return progress.stream().anyMatch(item -> item.stage() == stage);
-    }
-
-    private static String queryParam(String query, String name) {
-        for (String pair : query.split("&")) {
-            int index = pair.indexOf('=');
-            String key = index < 0 ? pair : pair.substring(0, index);
-            if (key.equals(name)) {
-                return index < 0 ? "" : pair.substring(index + 1);
-            }
-        }
-        throw new AssertionError("Missing query parameter: " + name);
     }
 }
 

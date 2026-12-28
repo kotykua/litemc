@@ -28,8 +28,8 @@ final class LoaderProfiles {
      * JVM and game arguments are appended to the vanilla ones, and legacy
      * string arguments are combined when only one side uses the modern format.
      *
-     * @param vanilla the vanilla version metadata
-     * @param loader the loader profile; must inherit from the vanilla version
+     * @param vanilla  the vanilla version metadata
+     * @param loader   the loader profile; must inherit from the vanilla version
      * @param platform the platform used to filter platform-specific libraries
      * @return the merged standalone profile
      * @throws IOException if the loader targets a different Minecraft version or the metadata is invalid
@@ -112,7 +112,7 @@ final class LoaderProfiles {
     /**
      * Concatenates two argument lists, tolerating nulls on either side.
      *
-     * @param base the first list, or null
+     * @param base  the first list, or null
      * @param extra the second list, or null
      * @return the concatenation, or null if both are null
      */

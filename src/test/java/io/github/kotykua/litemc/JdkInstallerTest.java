@@ -16,6 +16,14 @@ class JdkInstallerTest {
     @TempDir
     Path temp;
 
+    private static String sha256(byte[] bytes) throws Exception {
+        return java.util.HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes));
+    }
+
+    private static String sha1(byte[] bytes) throws Exception {
+        return java.util.HexFormat.of().formatHex(MessageDigest.getInstance("SHA-1").digest(bytes));
+    }
+
     @Test
     void installDownloadsVerifiesAndExtractsTarGzip() throws Exception {
         // Build a fake Temurin archive: jdk-17.0.5+8/bin/java
@@ -216,13 +224,5 @@ class JdkInstallerTest {
         assertTrue(thrown.getMessage().contains("The 'tar' utility is required"), thrown.getMessage());
         assertInstanceOf(IOException.class, thrown.getCause());
         assertFalse(Files.exists(target.resolve("jdks/temurin-17.0.5+8")));
-    }
-
-    private static String sha256(byte[] bytes) throws Exception {
-        return java.util.HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes));
-    }
-
-    private static String sha1(byte[] bytes) throws Exception {
-        return java.util.HexFormat.of().formatHex(MessageDigest.getInstance("SHA-1").digest(bytes));
     }
 }

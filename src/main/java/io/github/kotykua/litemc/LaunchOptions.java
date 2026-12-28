@@ -7,9 +7,9 @@ import java.util.Objects;
 /**
  * Options for launching a Minecraft game process.
  *
- * @param javaExecutable path to the Java executable
- * @param maxMemoryMiB maximum heap size in MiB
- * @param resolution optional window resolution
+ * @param javaExecutable    path to the Java executable
+ * @param maxMemoryMiB      maximum heap size in MiB
+ * @param resolution        optional window resolution
  * @param extraJvmArguments additional JVM arguments
  */
 public record LaunchOptions(Path javaExecutable, int maxMemoryMiB, Resolution resolution,
@@ -30,7 +30,7 @@ public record LaunchOptions(Path javaExecutable, int maxMemoryMiB, Resolution re
      * Launch with the given Java executable and maximum heap size.
      *
      * @param javaExecutable path to the Java executable
-     * @param maxMemoryMiB maximum heap size in MiB
+     * @param maxMemoryMiB   maximum heap size in MiB
      */
     public LaunchOptions(Path javaExecutable, int maxMemoryMiB) {
         this(javaExecutable, maxMemoryMiB, null, List.of());
@@ -39,7 +39,7 @@ public record LaunchOptions(Path javaExecutable, int maxMemoryMiB, Resolution re
     /**
      * Window resolution in pixels.
      *
-     * @param width width in pixels
+     * @param width  width in pixels
      * @param height height in pixels
      */
     public record Resolution(int width, int height) {

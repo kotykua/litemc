@@ -6,11 +6,11 @@ import java.util.regex.Pattern;
 /**
  * A parsed Maven coordinate, e.g. {@code group:artifact:version[:classifier][@extension]}.
  *
- * @param group the group ID
- * @param artifact the artifact ID
- * @param version the version
+ * @param group      the group ID
+ * @param artifact   the artifact ID
+ * @param version    the version
  * @param classifier the classifier, or an empty string if absent
- * @param extension the file extension, {@code jar} by default
+ * @param extension  the file extension, {@code jar} by default
  */
 record MavenArtifact(String group, String artifact, String version, String classifier, String extension) {
     /**

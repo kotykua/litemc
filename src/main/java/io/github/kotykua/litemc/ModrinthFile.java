@@ -6,11 +6,11 @@ import java.util.Objects;
  * A downloadable file of a Modrinth version.
  *
  * @param filename file name
- * @param url download URL
- * @param sha1 SHA-1 checksum of the file, or null when not provided
- * @param sha512 SHA-512 checksum of the file, or null when not provided
- * @param size file size in bytes, or null when not provided
- * @param primary whether this file is the primary file of the version
+ * @param url      download URL
+ * @param sha1     SHA-1 checksum of the file, or null when not provided
+ * @param sha512   SHA-512 checksum of the file, or null when not provided
+ * @param size     file size in bytes, or null when not provided
+ * @param primary  whether this file is the primary file of the version
  */
 public record ModrinthFile(String filename, String url, String sha1, String sha512,
                            Long size, boolean primary) {

@@ -10,7 +10,26 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class LoaderProfilesTest {
 
-    @Test void loaderMergeCombinesAndOverridesArgsLibrariesAndRules() throws Exception {
+    private static Metadata.Library library(String name) {
+        return new Metadata.Library(name, null, null, null, null, null, null, null);
+    }
+
+    private static com.google.gson.JsonElement json(String value) {
+        return new com.google.gson.JsonPrimitive(value);
+    }
+
+    private static List<String> strings(List<com.google.gson.JsonElement> values) {
+        return values.stream().map(com.google.gson.JsonElement::getAsString).toList();
+    }
+
+    private static Metadata.Client client(String id, String inherits, Metadata.Arguments args, String legacy,
+                                          List<Metadata.Library> libraries, Map<String, Metadata.Logging> logging,
+                                          String type, String mainClass) {
+        return new Metadata.Client(id, type, mainClass, null, null, libraries, logging, null, args, legacy, inherits);
+    }
+
+    @Test
+    void loaderMergeCombinesAndOverridesArgsLibrariesAndRules() throws Exception {
         Metadata.Library vanillaSame = library("g:shared:1");
         Metadata.Library vanillaKeep = library("g:keep:1");
         Metadata.Library loaderReplace = library("g:shared:2");
@@ -30,7 +49,8 @@ class LoaderProfilesTest {
         assertEquals("mc", merged.inheritsFrom());
     }
 
-    @Test void loaderMergeHandlesLegacyArgsAndMalformedInputs() throws Exception {
+    @Test
+    void loaderMergeHandlesLegacyArgsAndMalformedInputs() throws Exception {
         Metadata.Client vanillaLegacy = client("mc", null, null, "  --username Steve   --demo ", List.of(), null, "release", "base");
         Metadata.Client loaderArgs = client("l", "mc", new Metadata.Arguments(null, List.of(json("extra"))), null, List.of(), null, null, "loader");
         Metadata.Client merged = LoaderProfiles.merge(vanillaLegacy, loaderArgs, new Platform("linux", "6", "x86_64"));
@@ -48,7 +68,8 @@ class LoaderProfilesTest {
         assertThrows(IOException.class, () -> LoaderProfiles.merge(vanillaLegacy, client("l", "mc", null, null, List.of(), null, null, null), new Platform("linux", "6", "x86_64")));
     }
 
-    @Test void loaderMergePrefersLoaderJavaVersionAndHandlesMissingLoaderArguments() throws Exception {
+    @Test
+    void loaderMergePrefersLoaderJavaVersionAndHandlesMissingLoaderArguments() throws Exception {
         Metadata.Client vanillaWithJava = new Metadata.Client("mc", "release", "baseMain", null, null, List.of(), null,
                 new Metadata.JavaVersion(17), new Metadata.Arguments(List.of(json("baseJvm")), List.of(json("baseGame"))), null, null);
         Metadata.Client loaderWithJava = new Metadata.Client("l", "release", "loaderMain", null, null, List.of(), null,
@@ -66,16 +87,5 @@ class LoaderProfilesTest {
         assertNull(inherited.javaVersion());
         assertEquals(List.of("baseJvm"), strings(inherited.arguments().jvm()));
         assertEquals(List.of("baseGame"), strings(inherited.arguments().game()));
-    }
-
-    private static Metadata.Library library(String name) {
-        return new Metadata.Library(name, null, null, null, null, null, null, null);
-    }
-    private static com.google.gson.JsonElement json(String value) { return new com.google.gson.JsonPrimitive(value); }
-    private static List<String> strings(List<com.google.gson.JsonElement> values) { return values.stream().map(com.google.gson.JsonElement::getAsString).toList(); }
-    private static Metadata.Client client(String id, String inherits, Metadata.Arguments args, String legacy,
-                                          List<Metadata.Library> libraries, Map<String, Metadata.Logging> logging,
-                                          String type, String mainClass) {
-        return new Metadata.Client(id, type, mainClass, null, null, libraries, logging, null, args, legacy, inherits);
     }
 }

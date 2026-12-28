@@ -33,30 +33,44 @@ import static io.github.kotykua.litemc.Metadata.required;
  * {@link #launch(LaunchOptions, MicrosoftAccount)}.
  */
 public final class Installation {
-    /** Pattern for {@code ${name}} launch argument placeholders. */
+    /**
+     * Pattern for {@code ${name}} launch argument placeholders.
+     */
     private static final Pattern PLACEHOLDER = Pattern.compile("\\$\\{([^}]+)}");
-    /** Nickname pattern: 1-16 printable ASCII characters without spaces. */
+    /**
+     * Nickname pattern: 1-16 printable ASCII characters without spaces.
+     */
     private static final Pattern PLAYER_NAME = Pattern.compile("[!-~]{1,16}");
-    /** Offline access token value used for offline mode. */
+    /**
+     * Offline access token value used for offline mode.
+     */
     private static final String OFFLINE_ACCESS_TOKEN = "0";
 
-    /** The version info of the installed Minecraft version. */
+    /**
+     * The version info of the installed Minecraft version.
+     */
     private final VersionInfo version;
-    /** The version metadata of the installed client. */
+    /**
+     * The version metadata of the installed client.
+     */
     private final Metadata.Client client;
-    /** The platform the client was installed for. */
+    /**
+     * The platform the client was installed for.
+     */
     private final Platform platform;
-    /** The directory layout of the installation. */
+    /**
+     * The directory layout of the installation.
+     */
     private final Layout layout;
 
     /**
      * Creates an installation from version metadata, platform info, and the
      * directory layout of the installation.
      *
-     * @param version the version metadata
-     * @param client the version metadata in structured form
+     * @param version  the version metadata
+     * @param client   the version metadata in structured form
      * @param platform the platform the version runs on
-     * @param layout the directory layout of the installation
+     * @param layout   the directory layout of the installation
      */
     Installation(VersionInfo version, Metadata.Client client, Platform platform, Layout layout) {
         this.version = version;
@@ -84,7 +98,7 @@ public final class Installation {
      * with the given values.
      *
      * @param template the argument template
-     * @param values the values to substitute
+     * @param values   the values to substitute
      * @return the expanded arguments
      * @throws IOException if a placeholder has no value
      */
@@ -182,11 +196,11 @@ public final class Installation {
      * Launches the game with the given options, using the given player
      * name to synthesize offline-mode launch variables.
      *
-     * @param options the launch options
+     * @param options    the launch options
      * @param playerName the player name for offline mode
      * @return the started game process
      * @throws IOException if the launch arguments cannot be built, the Java
-     *         executable is missing or too old, or the process cannot start
+     *                     executable is missing or too old, or the process cannot start
      */
     public Process launch(LaunchOptions options, String playerName) throws IOException {
         Objects.requireNonNull(options, "options");
@@ -204,7 +218,7 @@ public final class Installation {
      * @param account the Microsoft account whose session is used
      * @return the started game process
      * @throws IOException if the launch arguments cannot be built, the Java
-     *         executable is missing or too old, or the process cannot start
+     *                     executable is missing or too old, or the process cannot start
      */
     public Process launch(LaunchOptions options, MicrosoftAccount account) throws IOException {
         Objects.requireNonNull(options, "options");
@@ -216,11 +230,11 @@ public final class Installation {
      * Native archives are extracted into a temporary natives directory,
      * which is used as the java.library.path and cleaned up when the process exits.
      *
-     * @param options the launch options
+     * @param options   the launch options
      * @param variables the launch variables (argument values, classpath, etc.)
      * @return the started game process
      * @throws IOException if the arguments cannot be built, the Java
-     *         executable is missing or too old, or the process cannot start
+     *                     executable is missing or too old, or the process cannot start
      */
     private Process launch(LaunchOptions options, Map<String, String> variables) throws IOException {
         if (!Files.isRegularFile(options.javaExecutable()) || !Files.isExecutable(options.javaExecutable())) {
@@ -278,9 +292,9 @@ public final class Installation {
      * and the natives directory. Handles both the modern structured
      * arguments and the legacy space-separated ones.
      *
-     * @param options the launch options
+     * @param options   the launch options
      * @param variables the launch variables
-     * @param natives the natives directory
+     * @param natives   the natives directory
      * @return the command line arguments
      * @throws IOException if the arguments cannot be resolved
      */
@@ -328,7 +342,7 @@ public final class Installation {
      * Builds the launch variables for offline mode: the offline player UUID
      * and standard offline launch values.
      *
-     * @param options the launch options
+     * @param options    the launch options
      * @param playerName the player name
      * @return the launch variables
      */
@@ -399,7 +413,7 @@ public final class Installation {
      * filtering and then substituting the launch variables.
      *
      * @param arguments the argument elements
-     * @param features feature flags to evaluate
+     * @param features  feature flags to evaluate
      * @param variables the launch variables for placeholder substitution
      * @return the resolved argument strings
      * @throws IOException if an argument is invalid
@@ -435,7 +449,7 @@ public final class Installation {
      * A native archive of the installation: the archive path and the entry
      * path prefixes to exclude.
      *
-     * @param path the archive file path
+     * @param path     the archive file path
      * @param excluded archive entry path prefixes to exclude
      */
     record NativeArchive(Path path, List<String> excluded) {
@@ -445,13 +459,13 @@ public final class Installation {
      * The directory layout of an installation.
      *
      * @param gameDirectory the game directory
-     * @param libraries the libraries directory
-     * @param assets the assets directory
-     * @param gameAssets the game assets directory
-     * @param nativesRoot the natives root directory
-     * @param loggingFile the log configuration file, or null
-     * @param classpath the classpath entries
-     * @param natives the native archives
+     * @param libraries     the libraries directory
+     * @param assets        the assets directory
+     * @param gameAssets    the game assets directory
+     * @param nativesRoot   the natives root directory
+     * @param loggingFile   the log configuration file, or null
+     * @param classpath     the classpath entries
+     * @param natives       the native archives
      */
     record Layout(Path gameDirectory, Path libraries, Path assets, Path gameAssets, Path nativesRoot,
                   Path loggingFile, List<Path> classpath, List<NativeArchive> natives) {

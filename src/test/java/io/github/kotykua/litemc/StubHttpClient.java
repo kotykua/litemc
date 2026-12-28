@@ -26,43 +26,14 @@ import java.util.concurrent.Executor;
 import java.util.concurrent.Flow;
 import java.util.function.Function;
 
-/** Deterministic in-process HttpClient double used to reach redirect/timeout/error branches offline. */
+/**
+ * Deterministic in-process HttpClient double used to reach redirect/timeout/error branches offline.
+ */
 final class StubHttpClient extends HttpClient {
-    record Reply(int status, Map<String, List<String>> headers, byte[] body, HttpResponse<?> previous, Exception error) {
-        static Reply status(int status) {
-            return new Reply(status, Map.of(), new byte[0], null, null);
-        }
-
-        static Reply ok(byte[] body) {
-            return new Reply(200, Map.of(), body, null, null);
-        }
-
-        static Reply redirect(int status, String location) {
-            return new Reply(status, Map.of("Location", List.of(location)), new byte[0], null, null);
-        }
-
-        static Reply failure(Exception error) {
-            return new Reply(0, Map.of(), new byte[0], null, error);
-        }
-    }
-
     private final Function<HttpRequest, Reply> responder;
 
     StubHttpClient(Function<HttpRequest, Reply> responder) {
         this.responder = responder;
-    }
-
-    @Override
-    public <T> HttpResponse<T> send(HttpRequest request, BodyHandler<T> responseBodyHandler)
-            throws IOException, InterruptedException {
-        Reply reply = responder.apply(request);
-        if (reply.error() != null) {
-            if (reply.error() instanceof IOException failure) throw failure;
-            if (reply.error() instanceof InterruptedException interrupted) throw interrupted;
-            if (reply.error() instanceof RuntimeException runtime) throw runtime;
-            throw new IOException(reply.error());
-        }
-        return response(request, reply, responseBodyHandler);
     }
 
     private static <T> HttpResponse<T> response(HttpRequest request, Reply reply, BodyHandler<T> handler) {
@@ -149,6 +120,19 @@ final class StubHttpClient extends HttpClient {
     }
 
     @Override
+    public <T> HttpResponse<T> send(HttpRequest request, BodyHandler<T> responseBodyHandler)
+            throws IOException, InterruptedException {
+        Reply reply = responder.apply(request);
+        if (reply.error() != null) {
+            if (reply.error() instanceof IOException failure) throw failure;
+            if (reply.error() instanceof InterruptedException interrupted) throw interrupted;
+            if (reply.error() instanceof RuntimeException runtime) throw runtime;
+            throw new IOException(reply.error());
+        }
+        return response(request, reply, responseBodyHandler);
+    }
+
+    @Override
     public Optional<CookieHandler> cookieHandler() {
         return Optional.empty();
     }
@@ -210,5 +194,24 @@ final class StubHttpClient extends HttpClient {
     public <T> CompletableFuture<HttpResponse<T>> sendAsync(HttpRequest request, BodyHandler<T> responseBodyHandler,
                                                             PushPromiseHandler<T> pushPromiseHandler) {
         return sendAsync(request, responseBodyHandler);
+    }
+
+    record Reply(int status, Map<String, List<String>> headers, byte[] body, HttpResponse<?> previous,
+                 Exception error) {
+        static Reply status(int status) {
+            return new Reply(status, Map.of(), new byte[0], null, null);
+        }
+
+        static Reply ok(byte[] body) {
+            return new Reply(200, Map.of(), body, null, null);
+        }
+
+        static Reply redirect(int status, String location) {
+            return new Reply(status, Map.of("Location", List.of(location)), new byte[0], null, null);
+        }
+
+        static Reply failure(Exception error) {
+            return new Reply(0, Map.of(), new byte[0], null, error);
+        }
     }
 }

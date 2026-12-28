@@ -25,22 +25,35 @@ import java.util.zip.ZipFile;
  * version files into a game directory.
  */
 final class ModrinthCatalog {
-    /** The Modrinth API endpoint. */
+    /**
+     * The Modrinth API endpoint.
+     */
     static final URI API = URI.create("https://api.modrinth.com/v2/");
-    /** Supported Modrinth content categories. */
+    /**
+     * Supported Modrinth content categories.
+     */
     static final Set<String> CATEGORIES = Set.of("mod", "resourcepack", "datapack", "shader", "modpack");
-    /** How many modpack downloads run in parallel. */
-    private static final int PARALLEL_DOWNLOADS = 16;
-    /** Maximum size of the modpack index JSON. */
-    private static final int MAX_INDEX_BYTES = 1024 * 1024;
-    /** Maximum number of override entries in a modpack archive. */
-    private static final int MAX_OVERRIDE_FILES = 10_000;
-    /** Maximum total size of extracted override files. */
-    private static final long MAX_OVERRIDE_BYTES = 256L * 1024 * 1024;
-    /** Hosts that modpack file downloads may come from. */
+    /**
+     * Hosts that modpack file downloads may come from.
+     */
     static final Set<String> DOWNLOAD_HOSTS =
             Set.of("cdn.modrinth.com", "github.com", "raw.githubusercontent.com", "gitlab.com");
-
+    /**
+     * How many modpack downloads run in parallel.
+     */
+    private static final int PARALLEL_DOWNLOADS = 16;
+    /**
+     * Maximum size of the modpack index JSON.
+     */
+    private static final int MAX_INDEX_BYTES = 1024 * 1024;
+    /**
+     * Maximum number of override entries in a modpack archive.
+     */
+    private static final int MAX_OVERRIDE_FILES = 10_000;
+    /**
+     * Maximum total size of extracted override files.
+     */
+    private static final long MAX_OVERRIDE_BYTES = 256L * 1024 * 1024;
     /**
      * the artifact store used for downloads.
      */
@@ -53,7 +66,7 @@ final class ModrinthCatalog {
     /**
      * Creates a catalog that talks to a Modrinth API endpoint.
      *
-     * @param store the artifact store used for HTTP requests
+     * @param store       the artifact store used for HTTP requests
      * @param apiEndpoint the API endpoint
      */
     ModrinthCatalog(ArtifactStore store, URI apiEndpoint) {
@@ -92,69 +105,6 @@ final class ModrinthCatalog {
     }
 
     /**
-     * Lists Modrinth projects of the given category.
-     *
-     * @param category the category
-     * @return the projects
-     * @throws IOException if the search request fails
-     * @throws InterruptedException if the thread is interrupted
-     */
-    List<ModrinthProject> projects(String category) throws IOException, InterruptedException {
-        requireCategory(category);
-        URI url = URI.create(apiEndpoint + "search?limit=64&facets="
-                + URLEncoder.encode("[[" + "\"project_type:" + category + "\"" + "]]", StandardCharsets.UTF_8));
-        String json = store.readText(url);
-        SearchResult result = Metadata.parse(json, SearchResult.class, url.toString());
-        if (result.hits() == null) {
-            throw new IOException("Modrinth search returned no projects");
-        }
-        var projects = new ArrayList<ModrinthProject>(result.hits().size());
-        for (ProjectJson hit : result.hits()) {
-            if (hit == null || hit.project_id() == null || hit.project_type() == null
-                    || hit.slug() == null || hit.title() == null) {
-                throw new IOException("Invalid Modrinth project entry");
-            }
-            projects.add(new ModrinthProject(hit.project_id(), hit.slug(), hit.title(), hit.project_type()));
-        }
-        return List.copyOf(projects);
-    }
-
-    /**
-     * Lists versions of a Modrinth project that support the given game version.
-     *
-     * @param projectSlug the project slug
-     * @param minecraftVersion the Minecraft version
-     * @return the matching versions
-     * @throws IOException if the versions request fails
-     * @throws InterruptedException if the thread is interrupted
-     */
-    List<ModrinthVersion> versions(String projectSlug, String minecraftVersion)
-            throws IOException, InterruptedException {
-        Objects.requireNonNull(projectSlug, "projectSlug");
-        Objects.requireNonNull(minecraftVersion, "minecraftVersion");
-        String filter = "[" + "\"" + minecraftVersion + "\"" + "]";
-        URI url = URI.create(apiEndpoint + "project/" + projectSlug + "/version?game_versions="
-                + URLEncoder.encode(filter, StandardCharsets.UTF_8));
-        String json = store.readText(url);
-        VersionJson[] entries = Metadata.parse(json, VersionJson[].class, url.toString());
-        var versions = new ArrayList<ModrinthVersion>(entries.length);
-        for (VersionJson entry : entries) {
-            if (entry == null || entry.id() == null || entry.version_number() == null
-                    || entry.version_type() == null) {
-                throw new IOException("Invalid Modrinth version entry");
-            }
-            List<String> gameVersions = entry.game_versions() == null ? List.of() : entry.game_versions();
-            if (!gameVersions.contains(minecraftVersion)) {
-                continue;
-            }
-            versions.add(new ModrinthVersion(entry.id(), entry.version_number(), entry.version_type(),
-                    gameVersions, entry.loaders() == null ? List.of() : entry.loaders(),
-                    List.copyOf(filesOf(entry))));
-        }
-        return List.copyOf(versions);
-    }
-
-    /**
      * Builds the downloadable file list of a Modrinth version entry.
      *
      * @param entry the version entry
@@ -174,42 +124,6 @@ final class ModrinthCatalog {
             }
         }
         return files;
-    }
-
-    /**
-     * Downloads all files of a version into the game directory category folder
-     * and reports progress.
-     *
-     * @param category the category
-     * @param version the version to download
-     * @param gameDirectory the game directory
-     * @param listener notified with progress for each downloaded file
-     * @return the downloaded file paths
-     * @throws IOException if a download fails
-     * @throws InterruptedException if the thread is interrupted
-     */
-    List<Path> install(String category, ModrinthVersion version, Path gameDirectory,
-                       Consumer<InstallProgress> listener) throws IOException, InterruptedException {
-        Objects.requireNonNull(version, "version");
-        Objects.requireNonNull(listener, "listener");
-        List<ModrinthFile> files = version.files();
-        if (files.isEmpty()) {
-            return List.of();
-        }
-        Path contentRoot = ArtifactStore.resolve(gameDirectory, contentDirectory(category));
-        int total = files.size();
-        var targets = new ArrayList<Path>(total);
-        for (int i = 1; i <= total; i++) {
-            ModrinthFile file = files.get(i - 1);
-            Path target = ArtifactStore.resolve(contentRoot, file.filename());
-            ArtifactStore.Download download = file.sha1() == null
-                    ? ArtifactStore.artifact(target, file.url(), null, file.size())
-                    : ArtifactStore.download(target, file.url(), file.sha1(), file.size());
-            boolean downloaded = store.ensure(download);
-            targets.add(target);
-            listener.accept(new InstallProgress(i, total, target, downloaded));
-        }
-        return List.copyOf(targets);
     }
 
     /**
@@ -310,7 +224,7 @@ final class ModrinthCatalog {
      * Loopback hosts (127.0.0.1 and localhost) are allowed, matching
      * the artifact store rules.
      *
-     * @param url the download URL
+     * @param url   the download URL
      * @param hosts the allowed content hosts
      * @throws IOException if the URL host is not allowed
      */
@@ -368,86 +282,9 @@ final class ModrinthCatalog {
     }
 
     /**
-     * Installs a Modrinth modpack (.mrpack) into the game directory: reads
-     * the pack index from the archive, downloads and verifies every file it
-     * lists, and applies the pack overrides. Files marked unsupported on
-     * the client are skipped; optional files are installed by default.
-     *
-     * @param pack the .mrpack archive
-     * @param gameDirectory the game directory to install into
-     * @param listener notified with progress for each processed file
-     * @param includeOptionalFiles whether optional files are installed
-     * @return the installed file paths
-     * @throws IOException if the pack is invalid or a file cannot be verified
-     * @throws InterruptedException if the thread is interrupted
-     */
-    List<Path> installMrpack(Path pack, Path gameDirectory, Consumer<InstallProgress> listener,
-                             boolean includeOptionalFiles)
-            throws IOException, InterruptedException {
-        Objects.requireNonNull(pack, "pack");
-        Objects.requireNonNull(gameDirectory, "gameDirectory");
-        Objects.requireNonNull(listener, "listener");
-        MrpackIndex index = indexOf(pack);
-        return installFiles(index, pack, gameDirectory, listener, includeOptionalFiles);
-    }
-
-    /**
-     * Installs a Modrinth modpack (.mrpack) into the game directory: reads
-     * the pack index from the archive, downloads and verifies every file it
-     * lists, and applies the pack overrides.
-     *
-     * @param pack the .mrpack archive
-     * @param gameDirectory the game directory to install into
-     * @param listener notified with progress for each processed file
-     * @return the installed file paths
-     * @throws IOException if the pack is invalid or a file cannot be verified
-     * @throws InterruptedException if the thread is interrupted
-     */
-    List<Path> installMrpack(Path pack, Path gameDirectory, Consumer<InstallProgress> listener)
-            throws IOException, InterruptedException {
-        return installMrpack(pack, gameDirectory, listener, true);
-    }
-
-    /**
-     * Downloads the files of a modpack index in parallel and applies the
-     * pack overrides on top of them.
-     *
-     * @param index the pack index
-     * @param pack the .mrpack archive the index and overrides come from
-     * @param gameDirectory the game directory to install into
-     * @param listener notified with progress for each processed file
-     * @param includeOptionalFiles whether optional files are installed
-     * @return the installed file paths
-     * @throws IOException if a download or an override fails
-     * @throws InterruptedException if the thread is interrupted
-     */
-    List<Path> installFiles(MrpackIndex index, Path pack, Path gameDirectory,
-                            Consumer<InstallProgress> listener, boolean includeOptionalFiles)
-            throws IOException, InterruptedException {
-        Objects.requireNonNull(gameDirectory, "gameDirectory");
-        Objects.requireNonNull(listener, "listener");
-        var files = new ArrayList<MrpackFile>();
-        for (MrpackFile file : index.files()) {
-            if (neededOnClient(file, includeOptionalFiles)) {
-                Path target = ArtifactStore.resolve(gameDirectory, file.path());
-                checkInsideDirectory(target, gameDirectory);
-                files.add(file);
-            }
-        }
-        Files.createDirectories(gameDirectory);
-        try (var zip = new ZipFile(pack.toFile())) {
-            int total = files.size() + countOverrides(zip);
-            var installed = new ArrayList<Path>();
-            fetchAll(files, gameDirectory, installed, listener, total);
-            applyOverrides(zip, gameDirectory, installed, listener, files.size(), total);
-            return List.copyOf(new TreeSet<>(installed));
-        }
-    }
-
-    /**
      * Checks whether a modpack file is needed on the client.
      *
-     * @param file the modpack file
+     * @param file                 the modpack file
      * @param includeOptionalFiles whether optional files are installed
      * @return true if the file must be installed
      */
@@ -460,86 +297,10 @@ final class ModrinthCatalog {
     }
 
     /**
-     * Fetches the modpack files in parallel, verifying the SHA-512 of each
-     * one on the completing thread, trying every download mirror.
-     *
-     * @param files the modpack files to install
-     * @param gameDirectory the directory targets are resolved against
-     * @param installed the list to append the installed paths to
-     * @param listener notified with progress for each installed file
-     * @param total the total number of files the installation processes
-     * @throws IOException if a download or verification fails
-     * @throws InterruptedException if the thread is interrupted
-     */
-    private void fetchAll(List<MrpackFile> files, Path gameDirectory, List<Path> installed,
-                          Consumer<InstallProgress> listener, int total)
-            throws IOException, InterruptedException {
-        var executor = Executors.newFixedThreadPool(PARALLEL_DOWNLOADS);
-        try {
-            var completed = new ExecutorCompletionService<FetchResult>(executor);
-            for (MrpackFile file : files) {
-                completed.submit(() -> fetchFile(file, gameDirectory));
-            }
-            for (int i = 1; i <= files.size(); i++) {
-                FetchResult result = completed.take().get();
-                installed.add(result.target());
-                listener.accept(new InstallProgress(i, total, result.target(), result.downloaded()));
-            }
-        } catch (ExecutionException exception) {
-            Throwable cause = exception.getCause();
-            if (cause instanceof IOException failure) {
-                throw failure;
-            }
-            if (cause instanceof InterruptedException) {
-                Thread.currentThread().interrupt();
-                throw (InterruptedException) cause;
-            }
-            throw new IOException("Failed to download modpack files", cause);
-        } finally {
-            executor.shutdownNow();
-        }
-    }
-
-    /**
-     * Fetches one modpack file, trying each download URL in order until
-     * one downloads and verifies.
-     *
-     * @param file the modpack file
-     * @param gameDirectory the directory targets are resolved against
-     * @return the result of the fetch
-     * @throws IOException if no download URL works
-     * @throws InterruptedException if the thread is interrupted
-     */
-    private FetchResult fetchFile(MrpackFile file, Path gameDirectory)
-            throws IOException, InterruptedException {
-        Path target = ArtifactStore.resolve(gameDirectory, file.path());
-        IOException failure = null;
-        for (String url : file.downloads()) {
-            ArtifactStore.Download download = ArtifactStore.download(target, url,
-                    file.hashes().sha1(), file.fileSize());
-            try {
-                if (!ArtifactStore.matches(target, download)) {
-                    store.fetch(download, (tempFile, response) -> verifySha512(tempFile, file));
-                    return new FetchResult(file, target, true);
-                }
-                if (!ArtifactStore.hash(target, "SHA-512").equalsIgnoreCase(file.hashes().sha512())) {
-                    Files.deleteIfExists(target);
-                    store.fetch(download, (tempFile, response) -> verifySha512(tempFile, file));
-                    return new FetchResult(file, target, true);
-                }
-                return new FetchResult(file, target, false);
-            } catch (IOException exception) {
-                failure = exception;
-            }
-        }
-        throw failure == null ? new IOException("No download URL for " + target) : failure;
-    }
-
-    /**
      * Checks a downloaded temp file against the SHA-512 of the modpack
      * file entry.
      *
-     * @param file the downloaded temp file
+     * @param file  the downloaded temp file
      * @param entry the modpack file entry with the expected checksum
      * @throws IOException if the checksum does not match
      */
@@ -576,12 +337,12 @@ final class ModrinthCatalog {
      * Copies the contents of the overrides and client-overrides directories
      * into the game directory, client overrides last so they win conflicts.
      *
-     * @param zip the pack archive
+     * @param zip       the pack archive
      * @param directory the game directory root
      * @param installed the list to append the copied files to
-     * @param listener notified with progress for each copied file
+     * @param listener  notified with progress for each copied file
      * @param completed the number of files processed before the overrides
-     * @param total the total number of files to process
+     * @param total     the total number of files to process
      * @throws IOException if an override entry cannot be read
      */
     private static void applyOverrides(ZipFile zip, Path directory, List<Path> installed,
@@ -628,7 +389,7 @@ final class ModrinthCatalog {
      * creates its parent directories. Returns the validated, normalized
      * target path that is safe to write to.
      *
-     * @param target the target path
+     * @param target    the target path
      * @param directory the game directory root
      * @return the normalized target path, guaranteed to stay under the root
      * @throws IOException if the target escapes the directory
@@ -647,10 +408,262 @@ final class ModrinthCatalog {
     }
 
     /**
+     * Lists Modrinth projects of the given category.
+     *
+     * @param category the category
+     * @return the projects
+     * @throws IOException          if the search request fails
+     * @throws InterruptedException if the thread is interrupted
+     */
+    List<ModrinthProject> projects(String category) throws IOException, InterruptedException {
+        requireCategory(category);
+        URI url = URI.create(apiEndpoint + "search?limit=64&facets="
+                + URLEncoder.encode("[[" + "\"project_type:" + category + "\"" + "]]", StandardCharsets.UTF_8));
+        String json = store.readText(url);
+        SearchResult result = Metadata.parse(json, SearchResult.class, url.toString());
+        if (result.hits() == null) {
+            throw new IOException("Modrinth search returned no projects");
+        }
+        var projects = new ArrayList<ModrinthProject>(result.hits().size());
+        for (ProjectJson hit : result.hits()) {
+            if (hit == null || hit.project_id() == null || hit.project_type() == null
+                    || hit.slug() == null || hit.title() == null) {
+                throw new IOException("Invalid Modrinth project entry");
+            }
+            projects.add(new ModrinthProject(hit.project_id(), hit.slug(), hit.title(), hit.project_type()));
+        }
+        return List.copyOf(projects);
+    }
+
+    /**
+     * Lists versions of a Modrinth project that support the given game version.
+     *
+     * @param projectSlug      the project slug
+     * @param minecraftVersion the Minecraft version
+     * @return the matching versions
+     * @throws IOException          if the versions request fails
+     * @throws InterruptedException if the thread is interrupted
+     */
+    List<ModrinthVersion> versions(String projectSlug, String minecraftVersion)
+            throws IOException, InterruptedException {
+        Objects.requireNonNull(projectSlug, "projectSlug");
+        Objects.requireNonNull(minecraftVersion, "minecraftVersion");
+        String filter = "[" + "\"" + minecraftVersion + "\"" + "]";
+        URI url = URI.create(apiEndpoint + "project/" + projectSlug + "/version?game_versions="
+                + URLEncoder.encode(filter, StandardCharsets.UTF_8));
+        String json = store.readText(url);
+        VersionJson[] entries = Metadata.parse(json, VersionJson[].class, url.toString());
+        var versions = new ArrayList<ModrinthVersion>(entries.length);
+        for (VersionJson entry : entries) {
+            if (entry == null || entry.id() == null || entry.version_number() == null
+                    || entry.version_type() == null) {
+                throw new IOException("Invalid Modrinth version entry");
+            }
+            List<String> gameVersions = entry.game_versions() == null ? List.of() : entry.game_versions();
+            if (!gameVersions.contains(minecraftVersion)) {
+                continue;
+            }
+            versions.add(new ModrinthVersion(entry.id(), entry.version_number(), entry.version_type(),
+                    gameVersions, entry.loaders() == null ? List.of() : entry.loaders(),
+                    List.copyOf(filesOf(entry))));
+        }
+        return List.copyOf(versions);
+    }
+
+    /**
+     * Downloads all files of a version into the game directory category folder
+     * and reports progress.
+     *
+     * @param category      the category
+     * @param version       the version to download
+     * @param gameDirectory the game directory
+     * @param listener      notified with progress for each downloaded file
+     * @return the downloaded file paths
+     * @throws IOException          if a download fails
+     * @throws InterruptedException if the thread is interrupted
+     */
+    List<Path> install(String category, ModrinthVersion version, Path gameDirectory,
+                       Consumer<InstallProgress> listener) throws IOException, InterruptedException {
+        Objects.requireNonNull(version, "version");
+        Objects.requireNonNull(listener, "listener");
+        List<ModrinthFile> files = version.files();
+        if (files.isEmpty()) {
+            return List.of();
+        }
+        Path contentRoot = ArtifactStore.resolve(gameDirectory, contentDirectory(category));
+        int total = files.size();
+        var targets = new ArrayList<Path>(total);
+        for (int i = 1; i <= total; i++) {
+            ModrinthFile file = files.get(i - 1);
+            Path target = ArtifactStore.resolve(contentRoot, file.filename());
+            ArtifactStore.Download download = file.sha1() == null
+                    ? ArtifactStore.artifact(target, file.url(), null, file.size())
+                    : ArtifactStore.download(target, file.url(), file.sha1(), file.size());
+            boolean downloaded = store.ensure(download);
+            targets.add(target);
+            listener.accept(new InstallProgress(i, total, target, downloaded));
+        }
+        return List.copyOf(targets);
+    }
+
+    /**
+     * Installs a Modrinth modpack (.mrpack) into the game directory: reads
+     * the pack index from the archive, downloads and verifies every file it
+     * lists, and applies the pack overrides. Files marked unsupported on
+     * the client are skipped; optional files are installed by default.
+     *
+     * @param pack                 the .mrpack archive
+     * @param gameDirectory        the game directory to install into
+     * @param listener             notified with progress for each processed file
+     * @param includeOptionalFiles whether optional files are installed
+     * @return the installed file paths
+     * @throws IOException          if the pack is invalid or a file cannot be verified
+     * @throws InterruptedException if the thread is interrupted
+     */
+    List<Path> installMrpack(Path pack, Path gameDirectory, Consumer<InstallProgress> listener,
+                             boolean includeOptionalFiles)
+            throws IOException, InterruptedException {
+        Objects.requireNonNull(pack, "pack");
+        Objects.requireNonNull(gameDirectory, "gameDirectory");
+        Objects.requireNonNull(listener, "listener");
+        MrpackIndex index = indexOf(pack);
+        return installFiles(index, pack, gameDirectory, listener, includeOptionalFiles);
+    }
+
+    /**
+     * Installs a Modrinth modpack (.mrpack) into the game directory: reads
+     * the pack index from the archive, downloads and verifies every file it
+     * lists, and applies the pack overrides.
+     *
+     * @param pack          the .mrpack archive
+     * @param gameDirectory the game directory to install into
+     * @param listener      notified with progress for each processed file
+     * @return the installed file paths
+     * @throws IOException          if the pack is invalid or a file cannot be verified
+     * @throws InterruptedException if the thread is interrupted
+     */
+    List<Path> installMrpack(Path pack, Path gameDirectory, Consumer<InstallProgress> listener)
+            throws IOException, InterruptedException {
+        return installMrpack(pack, gameDirectory, listener, true);
+    }
+
+    /**
+     * Downloads the files of a modpack index in parallel and applies the
+     * pack overrides on top of them.
+     *
+     * @param index                the pack index
+     * @param pack                 the .mrpack archive the index and overrides come from
+     * @param gameDirectory        the game directory to install into
+     * @param listener             notified with progress for each processed file
+     * @param includeOptionalFiles whether optional files are installed
+     * @return the installed file paths
+     * @throws IOException          if a download or an override fails
+     * @throws InterruptedException if the thread is interrupted
+     */
+    List<Path> installFiles(MrpackIndex index, Path pack, Path gameDirectory,
+                            Consumer<InstallProgress> listener, boolean includeOptionalFiles)
+            throws IOException, InterruptedException {
+        Objects.requireNonNull(gameDirectory, "gameDirectory");
+        Objects.requireNonNull(listener, "listener");
+        var files = new ArrayList<MrpackFile>();
+        for (MrpackFile file : index.files()) {
+            if (neededOnClient(file, includeOptionalFiles)) {
+                Path target = ArtifactStore.resolve(gameDirectory, file.path());
+                checkInsideDirectory(target, gameDirectory);
+                files.add(file);
+            }
+        }
+        Files.createDirectories(gameDirectory);
+        try (var zip = new ZipFile(pack.toFile())) {
+            int total = files.size() + countOverrides(zip);
+            var installed = new ArrayList<Path>();
+            fetchAll(files, gameDirectory, installed, listener, total);
+            applyOverrides(zip, gameDirectory, installed, listener, files.size(), total);
+            return List.copyOf(new TreeSet<>(installed));
+        }
+    }
+
+    /**
+     * Fetches the modpack files in parallel, verifying the SHA-512 of each
+     * one on the completing thread, trying every download mirror.
+     *
+     * @param files         the modpack files to install
+     * @param gameDirectory the directory targets are resolved against
+     * @param installed     the list to append the installed paths to
+     * @param listener      notified with progress for each installed file
+     * @param total         the total number of files the installation processes
+     * @throws IOException          if a download or verification fails
+     * @throws InterruptedException if the thread is interrupted
+     */
+    private void fetchAll(List<MrpackFile> files, Path gameDirectory, List<Path> installed,
+                          Consumer<InstallProgress> listener, int total)
+            throws IOException, InterruptedException {
+        var executor = Executors.newFixedThreadPool(PARALLEL_DOWNLOADS);
+        try {
+            var completed = new ExecutorCompletionService<FetchResult>(executor);
+            for (MrpackFile file : files) {
+                completed.submit(() -> fetchFile(file, gameDirectory));
+            }
+            for (int i = 1; i <= files.size(); i++) {
+                FetchResult result = completed.take().get();
+                installed.add(result.target());
+                listener.accept(new InstallProgress(i, total, result.target(), result.downloaded()));
+            }
+        } catch (ExecutionException exception) {
+            Throwable cause = exception.getCause();
+            if (cause instanceof IOException failure) {
+                throw failure;
+            }
+            if (cause instanceof InterruptedException) {
+                Thread.currentThread().interrupt();
+                throw (InterruptedException) cause;
+            }
+            throw new IOException("Failed to download modpack files", cause);
+        } finally {
+            executor.shutdownNow();
+        }
+    }
+
+    /**
+     * Fetches one modpack file, trying each download URL in order until
+     * one downloads and verifies.
+     *
+     * @param file          the modpack file
+     * @param gameDirectory the directory targets are resolved against
+     * @return the result of the fetch
+     * @throws IOException          if no download URL works
+     * @throws InterruptedException if the thread is interrupted
+     */
+    private FetchResult fetchFile(MrpackFile file, Path gameDirectory)
+            throws IOException, InterruptedException {
+        Path target = ArtifactStore.resolve(gameDirectory, file.path());
+        IOException failure = null;
+        for (String url : file.downloads()) {
+            ArtifactStore.Download download = ArtifactStore.download(target, url,
+                    file.hashes().sha1(), file.fileSize());
+            try {
+                if (!ArtifactStore.matches(target, download)) {
+                    store.fetch(download, (tempFile, response) -> verifySha512(tempFile, file));
+                    return new FetchResult(file, target, true);
+                }
+                if (!ArtifactStore.hash(target, "SHA-512").equalsIgnoreCase(file.hashes().sha512())) {
+                    Files.deleteIfExists(target);
+                    store.fetch(download, (tempFile, response) -> verifySha512(tempFile, file));
+                    return new FetchResult(file, target, true);
+                }
+                return new FetchResult(file, target, false);
+            } catch (IOException exception) {
+                failure = exception;
+            }
+        }
+        throw failure == null ? new IOException("No download URL for " + target) : failure;
+    }
+
+    /**
      * The result of fetching one modpack file.
      *
-     * @param file the modpack file the download belongs to
-     * @param target the installed target path
+     * @param file       the modpack file the download belongs to
+     * @param target     the installed target path
      * @param downloaded whether the file was downloaded (true) or already present (false)
      */
     private record FetchResult(MrpackFile file, Path target, boolean downloaded) {
@@ -659,10 +672,10 @@ final class ModrinthCatalog {
     /**
      * A Modrinth project from the search response.
      *
-     * @param project_id the project ID
+     * @param project_id   the project ID
      * @param project_type the project type
-     * @param slug the project slug
-     * @param title the project title
+     * @param slug         the project slug
+     * @param title        the project title
      */
     record ProjectJson(String project_id, String project_type, String slug, String title) {
     }
@@ -678,12 +691,12 @@ final class ModrinthCatalog {
     /**
      * A Modrinth version from the version listing response.
      *
-     * @param id the version ID
+     * @param id             the version ID
      * @param version_number the version number
-     * @param version_type the version type
-     * @param game_versions the game versions it supports
-     * @param loaders the loaders it is for
-     * @param files its downloadable files
+     * @param version_type   the version type
+     * @param game_versions  the game versions it supports
+     * @param loaders        the loaders it is for
+     * @param files          its downloadable files
      */
     record VersionJson(String id, String version_number, String version_type,
                        List<String> game_versions, List<String> loaders, List<FileJson> files) {
@@ -693,10 +706,10 @@ final class ModrinthCatalog {
      * A Modrinth version file from the version listing response.
      *
      * @param filename the file name
-     * @param url the download URL
-     * @param hashes the hashes of the file
-     * @param size the file size in bytes
-     * @param primary whether this is the primary file
+     * @param url      the download URL
+     * @param hashes   the hashes of the file
+     * @param size     the file size in bytes
+     * @param primary  whether this is the primary file
      */
     record FileJson(String filename, String url, HashesJson hashes, Long size, boolean primary) {
     }
@@ -704,7 +717,7 @@ final class ModrinthCatalog {
     /**
      * The hashes of a Modrinth file.
      *
-     * @param sha1 the SHA-1 hash
+     * @param sha1   the SHA-1 hash
      * @param sha512 the SHA-512 hash
      */
     record HashesJson(String sha1, String sha512) {

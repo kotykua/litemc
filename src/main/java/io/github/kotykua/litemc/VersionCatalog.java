@@ -7,9 +7,9 @@ import java.util.Objects;
  * Catalog of Minecraft versions: the latest release and snapshot IDs and
  * the list of all known version IDs.
  *
- * @param latestRelease ID of the latest release version
+ * @param latestRelease  ID of the latest release version
  * @param latestSnapshot ID of the latest snapshot version
- * @param versions all known version entries
+ * @param versions       all known version entries
  */
 public record VersionCatalog(String latestRelease, String latestSnapshot, List<Version> versions) {
 
@@ -39,7 +39,7 @@ public record VersionCatalog(String latestRelease, String latestSnapshot, List<V
     /**
      * A Minecraft version.
      *
-     * @param id version identifier
+     * @param id   version identifier
      * @param type version type (e.g. {@code release}, {@code snapshot})
      */
     public record Version(String id, String type) {

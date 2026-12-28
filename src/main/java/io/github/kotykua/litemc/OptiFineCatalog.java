@@ -15,7 +15,9 @@ import java.util.jar.JarFile;
  * and downloading verified installer jars.
  */
 final class OptiFineCatalog {
-    /** The BMCLAPI OptiFine endpoint. */
+    /**
+     * The BMCLAPI OptiFine endpoint.
+     */
     static final URI BMCLAPI = URI.create("https://bmclapi2.bangbang93.com/optifine/");
 
     /**
@@ -36,7 +38,7 @@ final class OptiFineCatalog {
      *
      * @param cache the cache directory holding OptiFine installers
      * @param store the artifact store used for HTTP requests
-     * @param api the API endpoint
+     * @param api   the API endpoint
      */
     OptiFineCatalog(Path cache, ArtifactStore store, URI api) {
         this.cache = cache;
@@ -48,10 +50,10 @@ final class OptiFineCatalog {
      * Verifies a downloaded OptiFine installer against the response
      * checksum header and checks that it actually contains the installer.
      *
-     * @param file the downloaded installer file
+     * @param file     the downloaded installer file
      * @param response the response that produced it
      * @throws IOException if the checksum header is missing or mismatching,
-     *         or the jar does not contain {@code optifine/Installer.class}
+     *                     or the jar does not contain {@code optifine/Installer.class}
      */
     private static void verifyInstaller(Path file, HttpResponse<Path> response) throws IOException {
         String actualHash = ArtifactStore.hash(file, "SHA-1");
@@ -80,7 +82,7 @@ final class OptiFineCatalog {
      * Lists all OptiFine builds from the catalog.
      *
      * @return all versions
-     * @throws IOException if the catalog request fails
+     * @throws IOException          if the catalog request fails
      * @throws InterruptedException if the thread is interrupted
      */
     List<OptiFineVersion> versions() throws IOException, InterruptedException {
@@ -92,7 +94,7 @@ final class OptiFineCatalog {
      *
      * @param minecraftVersion the Minecraft version
      * @return the builds for the version
-     * @throws IOException if the catalog request fails
+     * @throws IOException          if the catalog request fails
      * @throws InterruptedException if the thread is interrupted
      */
     List<OptiFineVersion> versions(String minecraftVersion) throws IOException, InterruptedException {
@@ -105,7 +107,7 @@ final class OptiFineCatalog {
      *
      * @param route the catalog route
      * @return the versions found on the route
-     * @throws IOException if the request fails or an entry is invalid
+     * @throws IOException          if the request fails or an entry is invalid
      * @throws InterruptedException if the thread is interrupted
      */
     private List<OptiFineVersion> readVersions(String route) throws IOException, InterruptedException {
@@ -134,7 +136,7 @@ final class OptiFineCatalog {
      *
      * @param version the OptiFine version
      * @return the installer jar path
-     * @throws IOException if the download or verification fails
+     * @throws IOException          if the download or verification fails
      * @throws InterruptedException if the thread is interrupted
      */
     Path installer(OptiFineVersion version) throws IOException, InterruptedException {
@@ -161,10 +163,10 @@ final class OptiFineCatalog {
      * A BMCLAPI OptiFine catalog entry.
      *
      * @param mcversion the Minecraft version
-     * @param type the OptiFine build type
-     * @param patch the OptiFine patch version
-     * @param filename the installer file name
-     * @param forge whether this is a Forge build
+     * @param type      the OptiFine build type
+     * @param patch     the OptiFine patch version
+     * @param filename  the installer file name
+     * @param forge     whether this is a Forge build
      */
     private record Entry(String mcversion, String type, String patch, String filename, String forge) {
     }

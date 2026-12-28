@@ -9,7 +9,7 @@ class LoaderTest {
     @Test
     void containsExactlyTheExpectedValues() {
         assertArrayEquals(
-                new Loader[] {Loader.FORGE, Loader.NEOFORGE, Loader.FABRIC, Loader.QUILT, Loader.LITELOADER},
+                new Loader[]{Loader.FORGE, Loader.NEOFORGE, Loader.FABRIC, Loader.QUILT, Loader.LITELOADER},
                 Loader.values());
     }
 }
