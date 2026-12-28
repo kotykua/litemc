@@ -199,6 +199,7 @@ cache/
 ├── metadata/                     # cached loader catalogs
 ├── installers/                   # Forge/NeoForge/OptiFine installers, JDK archives
 ├── loaders/                      # generated Forge/NeoForge/OptiFine profiles
+├── modpacks/                     # downloaded modpack files (.mrpack) awaiting deployment
 ├── jdks/temurin-<version>/       # installed JDKs
 └── accounts/microsoft/<uuid>.json
 ```
@@ -243,4 +244,3 @@ LiteMC is released under the **Apache License 2.0** — see [LICENSE](LICENSE) f
 <sub>Maintained with ☕ by <a href="https://github.com/kotykua">kotykua</a></sub>
 
 </div>
-```
