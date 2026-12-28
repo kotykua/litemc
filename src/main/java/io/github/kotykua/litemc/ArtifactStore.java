@@ -188,8 +188,8 @@ final class ArtifactStore {
 
     /**
      * Validates a relative path from metadata: it must not be null or
-     * contain backslashes, colons, or absolute prefixes, and it must not
-     * contain empty, ".", or ".." segments.
+     * contain backslashes, colons, or absolute prefixes; it must also
+     * reject empty segments and current/parent directory segments.
      *
      * @param name the relative path from metadata
      * @throws IOException if the path is invalid
@@ -385,12 +385,15 @@ final class ArtifactStore {
             } finally {
                 Files.deleteIfExists(temp);
             }
+            // Bounded retry backoff: sleeps only between download attempts,
+            // at most DOWNLOAD_ATTEMPTS times, never polling a condition.
+            //noinspection BusyWait
             Thread.sleep(250L * attempt);
         }
     }
 
     /**
-     * Ensures a Maven artifact is present, trusting only a SHA-1 checksum.
+     * Ensures a Maven artifact is present, trusting only SHA-1 checksums.
      * When the metadata has none, the checksum is taken from the repository's
      * {@code .sha1} sidecar file and cached next to the artifact.
      *

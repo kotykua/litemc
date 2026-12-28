@@ -241,7 +241,7 @@ public final class MicrosoftAccount {
     }
 
     /**
-     * Restricts a file's permissions to its owner (POSIX only, best effort).
+     * Restricts a file's permissions to its owner (POSIX only, on a best-effort basis).
      *
      * @param file the file to restrict
      * @throws IOException if setting permissions fails
@@ -523,9 +523,8 @@ public final class MicrosoftAccount {
     }
 
     /**
-     * Builds a URI from a base URL and encoded query parameters.
+     * Builds a URI from the authorization base URL and encoded query parameters.
      *
-     * @param base the base URL
      * @param parameters the query parameters
      * @return the encoded URI
      */

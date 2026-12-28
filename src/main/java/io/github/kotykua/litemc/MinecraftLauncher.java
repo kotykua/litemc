@@ -12,6 +12,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.function.Consumer;
+import java.util.stream.Stream;
 
 /**
  * Entry point of the LiteMC library: provides Minecraft version catalogs,
@@ -512,7 +513,7 @@ public final class MinecraftLauncher {
         if ("modpack".equals(validCategory)) {
             ModrinthVersion packVersion = mrpackVersion(versions);
             if (packVersion != null) {
-                return installPack(packVersion, projectSlug, minecraftVersion, directory, listener).files();
+                return installPack(packVersion, minecraftVersion, directory, listener).files();
             }
         }
         if (versions.isEmpty()) {
@@ -684,14 +685,13 @@ public final class MinecraftLauncher {
             throw new IOException("No .mrpack file of " + projectSlug
                     + " supports Minecraft " + minecraftVersion);
         }
-        return installPack(packVersion, projectSlug, minecraftVersion, directory, listener, includeOptionalFiles);
+        return installPack(packVersion, minecraftVersion, directory, listener, includeOptionalFiles);
     }
 
     /**
      * Installs a released modpack version into the game directory.
      *
      * @param packVersion the version holding the .mrpack file
-     * @param projectSlug the modpack project slug
      * @param minecraftVersion the requested Minecraft version
      * @param directory the normalized game directory
      * @param listener receives progress updates during installation
@@ -699,18 +699,17 @@ public final class MinecraftLauncher {
      * @throws IOException if pack download, validation, or installation fails
      * @throws InterruptedException if the thread is interrupted
      */
-    private ModpackInstallation installPack(ModrinthVersion packVersion, String projectSlug,
+    private ModpackInstallation installPack(ModrinthVersion packVersion,
                                             String minecraftVersion, Path directory,
                                             Consumer<InstallProgress> listener)
             throws IOException, InterruptedException {
-        return installPack(packVersion, projectSlug, minecraftVersion, directory, listener, true);
+        return installPack(packVersion, minecraftVersion, directory, listener, true);
     }
 
     /**
      * Installs a released modpack version into the game directory.
      *
      * @param packVersion the version holding the .mrpack file
-     * @param projectSlug the modpack project slug
      * @param minecraftVersion the requested Minecraft version
      * @param directory the normalized game directory
      * @param listener receives progress updates during installation
@@ -719,7 +718,7 @@ public final class MinecraftLauncher {
      * @throws IOException if pack download, validation, or installation fails
      * @throws InterruptedException if the thread is interrupted
      */
-    private ModpackInstallation installPack(ModrinthVersion packVersion, String projectSlug,
+    private ModpackInstallation installPack(ModrinthVersion packVersion,
                                             String minecraftVersion, Path directory,
                                             Consumer<InstallProgress> listener, boolean includeOptionalFiles)
             throws IOException, InterruptedException {
@@ -740,8 +739,8 @@ public final class MinecraftLauncher {
                     + ", requested " + minecraftVersion);
         }
         Installation installation = install(minecraft, directory, listener);
-        var loaderDependencies = List.of("forge", "neoforge", "fabric-loader", "quilt-loader")
-                .stream().filter(index.dependencies()::containsKey).toList();
+        var loaderDependencies = Stream.of("forge", "neoforge", "fabric-loader", "quilt-loader")
+                .filter(index.dependencies()::containsKey).toList();
         if (loaderDependencies.size() > 1) {
             throw new IOException("Modpack " + index.name()
                     + " declares more than one loader dependency: " + loaderDependencies);

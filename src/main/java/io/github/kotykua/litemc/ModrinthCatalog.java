@@ -10,7 +10,6 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.TreeSet;
@@ -38,9 +37,6 @@ final class ModrinthCatalog {
     private static final int MAX_OVERRIDE_FILES = 10_000;
     /** Maximum total size of extracted override files. */
     private static final long MAX_OVERRIDE_BYTES = 256L * 1024 * 1024;
-    /** Dependency IDs the launcher installs from an index; unknown IDs are ignored. */
-    static final Set<String> DEPENDENCY_KEYS =
-            Set.of("minecraft", "forge", "neoforge", "fabric-loader", "quilt-loader");
     /** Hosts that modpack file downloads may come from. */
     static final Set<String> DOWNLOAD_HOSTS =
             Set.of("cdn.modrinth.com", "github.com", "raw.githubusercontent.com", "gitlab.com");
@@ -105,7 +101,7 @@ final class ModrinthCatalog {
      */
     List<ModrinthProject> projects(String category) throws IOException, InterruptedException {
         requireCategory(category);
-        URI url = URI.create(api.toString() + "search?limit=64&facets="
+        URI url = URI.create(api + "search?limit=64&facets="
                 + URLEncoder.encode("[[" + "\"project_type:" + category + "\"" + "]]", StandardCharsets.UTF_8));
         String json = store.readText(url);
         SearchResult result = Metadata.parse(json, SearchResult.class, url.toString());
@@ -137,7 +133,7 @@ final class ModrinthCatalog {
         Objects.requireNonNull(projectSlug, "projectSlug");
         Objects.requireNonNull(minecraftVersion, "minecraftVersion");
         String filter = "[" + "\"" + minecraftVersion + "\"" + "]";
-        URI url = URI.create(api.toString() + "project/" + projectSlug + "/version?game_versions="
+        URI url = URI.create(api + "project/" + projectSlug + "/version?game_versions="
                 + URLEncoder.encode(filter, StandardCharsets.UTF_8));
         String json = store.readText(url);
         VersionJson[] entries = Metadata.parse(json, VersionJson[].class, url.toString());
@@ -151,21 +147,33 @@ final class ModrinthCatalog {
             if (!gameVersions.contains(minecraftVersion)) {
                 continue;
             }
-            List<ModrinthFile> files = new ArrayList<>();
-            if (entry.files() != null) {
-                for (FileJson file : entry.files()) {
-                    if (file == null || file.filename() == null || file.url() == null) {
-                        throw new IOException("Invalid Modrinth file entry");
-                    }
-                    files.add(new ModrinthFile(file.filename(), file.url(),
-                            file.hashes() == null ? null : file.hashes().sha1(),
-                            file.hashes() == null ? null : file.hashes().sha512(), file.size(), file.primary()));
-                }
-            }
             versions.add(new ModrinthVersion(entry.id(), entry.version_number(), entry.version_type(),
-                    gameVersions, entry.loaders() == null ? List.of() : entry.loaders(), List.copyOf(files)));
+                    gameVersions, entry.loaders() == null ? List.of() : entry.loaders(),
+                    List.copyOf(filesOf(entry))));
         }
         return List.copyOf(versions);
+    }
+
+    /**
+     * Builds the downloadable file list of a Modrinth version entry.
+     *
+     * @param entry the version entry
+     * @return the files of the entry
+     * @throws IOException if a file entry is invalid
+     */
+    private static List<ModrinthFile> filesOf(VersionJson entry) throws IOException {
+        List<ModrinthFile> files = new ArrayList<>();
+        if (entry.files() != null) {
+            for (FileJson file : entry.files()) {
+                if (file == null || file.filename() == null || file.url() == null) {
+                    throw new IOException("Invalid Modrinth file entry");
+                }
+                files.add(new ModrinthFile(file.filename(), file.url(),
+                        file.hashes() == null ? null : file.hashes().sha1(),
+                        file.hashes() == null ? null : file.hashes().sha512(), file.size(), file.primary()));
+            }
+        }
+        return files;
     }
 
     /**
@@ -313,50 +321,50 @@ final class ModrinthCatalog {
         } catch (IllegalArgumentException exception) {
             throw new IOException("Invalid download URL", exception);
         }
-        if (!"https".equalsIgnoreCase(uri.getScheme()) && !isLoopback(uri)) {
+        if (!"https".equalsIgnoreCase(uri.getScheme()) && isNotLoopback(uri)) {
             throw new IOException("Download URL must use HTTPS: " + url);
         }
         String host = uri.getHost();
-        if (host == null || (!isLoopback(uri) && !hosts.contains(host.toLowerCase(Locale.ROOT)))) {
+        if (host == null || (isNotLoopback(uri) && !hosts.contains(host.toLowerCase(Locale.ROOT)))) {
             throw new IOException("Download host is not allowed: " + url);
         }
     }
 
     /**
-     * Checks whether the host is a loopback address: 127.0.0.1 or localhost.
-     * The dotted form is parsed as a real IPv4 address so that
-     * {@code 127.evil.com} is not mistaken for loopback.
+     * Checks whether the host is anything other than a loopback address
+     * (127.0.0.1 or localhost). The dotted form is parsed as a real IPv4
+     * address so that {@code 127.evil.com} is not mistaken for loopback.
      *
      * @param uri the URL
-     * @return whether the host is loopback
+     * @return whether the host is not a loopback address
      */
-    private static boolean isLoopback(URI uri) {
+    private static boolean isNotLoopback(URI uri) {
         String host = uri.getHost();
         if ("localhost".equals(host) || "127.0.0.1".equals(host)) {
-            return true;
+            return false;
         }
         if (host == null || !host.startsWith("127.")) {
-            return false;
+            return true;
         }
         String[] octets = host.split("\\.");
         if (octets.length != 4) {
-            return false;
+            return true;
         }
         for (String octet : octets) {
             if (octet.isEmpty() || octet.length() > 3) {
-                return false;
+                return true;
             }
             for (int i = 0; i < octet.length(); i++) {
                 char c = octet.charAt(i);
                 if (c < '0' || c > '9') {
-                    return false;
+                    return true;
                 }
             }
             if (Integer.parseInt(octet) > 255) {
-                return false;
+                return true;
             }
         }
-        return true;
+        return false;
     }
 
     /**
@@ -448,10 +456,7 @@ final class ModrinthCatalog {
         if ("unsupported".equals(client)) {
             return false;
         }
-        if (!includeOptionalFiles && "optional".equals(client)) {
-            return false;
-        }
-        return true;
+        return includeOptionalFiles || !"optional".equals(client);
     }
 
     /**
@@ -513,7 +518,7 @@ final class ModrinthCatalog {
             ArtifactStore.Download download = ArtifactStore.download(target, url,
                     file.hashes().sha1(), file.fileSize());
             try {
-                if (!store.matches(target, download)) {
+                if (!ArtifactStore.matches(target, download)) {
                     store.fetch(download, (tempFile, response) -> verifySha512(tempFile, file));
                     return new FetchResult(file, target, true);
                 }
@@ -666,7 +671,7 @@ final class ModrinthCatalog {
     }
 
     /**
-     * A Modrinth version from the versions response.
+     * A Modrinth version from the version listing response.
      *
      * @param id the version ID
      * @param version_number the version number
@@ -680,7 +685,7 @@ final class ModrinthCatalog {
     }
 
     /**
-     * A Modrinth version file from the versions response.
+     * A Modrinth version file from the version listing response.
      *
      * @param filename the file name
      * @param url the download URL
