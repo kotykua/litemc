@@ -1,0 +1,41 @@
+diff --git a/src/main/java/io/github/kotykua/litemc/ModrinthCatalog.java b/src/main/java/io/github/kotykua/litemc/ModrinthCatalog.java
+index febdaec..eeec3ec 100644
+--- a/src/main/java/io/github/kotykua/litemc/ModrinthCatalog.java
++++ b/src/main/java/io/github/kotykua/litemc/ModrinthCatalog.java
+@@ -599,7 +599,7 @@ final class ModrinthCatalog {
+                     next++;
+                     String relative = name.substring(entryPrefix.length());
+                     Path target = ArtifactStore.resolve(directory, relative);
+-                    checkInsideDirectory(target, directory);
++                    target = checkInsideDirectory(target, directory);
+                     // writing through a leaf symlink would escape the game directory — replace it
+                     if (Files.isSymbolicLink(target)) {
+                         Files.deleteIfExists(target);
+@@ -624,14 +624,16 @@ final class ModrinthCatalog {
+     }
+ 
+     /**
+-     * Checks that creating the parent directories of the target stays
+-     * inside the game directory root.
++     * Checks that the target stays inside the game directory root and
++     * creates its parent directories. Returns the validated, normalized
++     * target path that is safe to write to.
+      *
+      * @param target the target path
+      * @param directory the game directory root
++     * @return the normalized target path, guaranteed to stay under the root
+      * @throws IOException if the target escapes the directory
+      */
+-    private static void checkInsideDirectory(Path target, Path directory) throws IOException {
++    private static Path checkInsideDirectory(Path target, Path directory) throws IOException {
+         Path base = directory.toAbsolutePath().normalize();
+         Path normalized = target.toAbsolutePath().normalize();
+         if (!normalized.startsWith(base)) {
+@@ -641,6 +643,7 @@ final class ModrinthCatalog {
+         if (parent != null) {
+             Files.createDirectories(parent);
+         }
++        return normalized;
+     }
+ 
+     /**
