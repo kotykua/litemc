@@ -11,9 +11,11 @@ import java.nio.file.Path;
 import static org.junit.jupiter.api.Assertions.*;
 
 class MetadataTest {
-    @TempDir Path tempDir;
+    @TempDir
+    Path tempDir;
 
-    @Test void metadataReadsAndParsesRecordsAndGenericDtos() throws Exception {
+    @Test
+    void metadataReadsAndParsesRecordsAndGenericDtos() throws Exception {
         Path file = tempDir.resolve("manifest.json");
         Files.writeString(file, "{\"latest\":{\"release\":\"1.20\",\"snapshot\":\"snap\"},\"versions\":[{\"id\":\"1.20\",\"type\":\"release\",\"url\":\"u\",\"sha1\":\"h\"}]}");
         Metadata.Manifest manifest = Metadata.read(file, Metadata.Manifest.class);
@@ -30,7 +32,8 @@ class MetadataTest {
         assertEquals(3L, assets.objects().get("x").size());
     }
 
-    @Test void metadataReportsMissingMalformedAndNullValues() throws Exception {
+    @Test
+    void metadataReportsMissingMalformedAndNullValues() throws Exception {
         IOException missing = assertThrows(IOException.class, () -> Metadata.read(tempDir.resolve("absent"), Metadata.Manifest.class));
         assertTrue(missing.getMessage().contains("absent"));
         IOException malformed = assertThrows(IOException.class, () -> Metadata.parse("{", Metadata.Manifest.class, "manifest URL"));

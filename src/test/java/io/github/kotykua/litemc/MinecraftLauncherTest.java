@@ -36,13 +36,120 @@ import java.util.zip.ZipOutputStream;
 import static org.junit.jupiter.api.Assertions.*;
 
 class MinecraftLauncherTest {
-    @TempDir
-    Path temp;
-
-    HttpServer server;
-    URI base;
     final Map<String, byte[]> routes = new ConcurrentHashMap<>();
     final Map<String, Integer> statuses = new ConcurrentHashMap<>();
+    @TempDir
+    Path temp;
+    HttpServer server;
+    URI base;
+
+    private static String run(Installation installed, LaunchOptions options, String playerName) throws Exception {
+        Process game = installed.launch(options, playerName);
+        try {
+            assertTrue(game.waitFor(20, TimeUnit.SECONDS), "Fixture client did not exit");
+            String output = new String(game.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+            assertEquals(0, game.exitValue(), output);
+            return output;
+        } finally {
+            game.destroyForcibly();
+        }
+    }
+
+    // --- tests merged from LauncherTest ---
+
+    private static byte[] jdkZip() throws IOException {
+        var out = new ByteArrayOutputStream();
+        try (var zip = new ZipOutputStream(out)) {
+            zip.putNextEntry(new ZipEntry("jdk-17.0.5+8/bin/java"));
+            zip.write("fake java".getBytes(StandardCharsets.UTF_8));
+            zip.closeEntry();
+        }
+        return out.toByteArray();
+    }
+
+    private static byte[] adoptiumCatalog(int major, String filename, String downloadUrl, String sha256) {
+        return new Gson().toJson(List.of(Map.of(
+                "version", "17.0.5+8",
+                "files", List.of(Map.of("filename", filename, "download_url", downloadUrl,
+                        "checksum", "sha256:" + sha256))))).getBytes(StandardCharsets.UTF_8);
+    }
+
+    private static String sha256Hex(byte[] bytes) throws Exception {
+        return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes));
+    }
+
+    private static Path javaExecutable() {
+        String name = System.getProperty("os.name").startsWith("Windows") ? "java.exe" : "java";
+        return Path.of(System.getProperty("java.home"), "bin", name);
+    }
+
+    private static String sha1(byte[] bytes) throws Exception {
+        return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-1").digest(bytes));
+    }
+
+    // --- tests merged from LauncherAdvancedTest ---
+
+    private static byte[] json(Object value) {
+        return new com.google.gson.Gson().toJson(value).getBytes(StandardCharsets.UTF_8);
+    }
+
+    private static Map<String, Object> versionEntry(String id, String url, byte[] body) throws Exception {
+        return new LinkedHashMap<>(Map.of("id", id, "type", "release",
+                "url", url, "sha1", sha1(body)));
+    }
+
+    private static byte[] fixtureJar(String classFile, String source, String mainClass, Map<String, byte[]> extra)
+            throws Exception {
+        Path work = Files.createTempDirectory("fixture-compile");
+        Path sourceFile = work.resolve(classFile.substring(classFile.lastIndexOf('.') + 1) + ".java");
+        Files.writeString(sourceFile, source);
+        Path classes = Files.createDirectories(work.resolve("classes"));
+        assertNotNull(ToolProvider.getSystemJavaCompiler(), "Tests require a JDK compiler");
+        int result = ToolProvider.getSystemJavaCompiler().run(null, null, null,
+                "-d", classes.toString(), "-cp", System.getProperty("java.class.path"), sourceFile.toString());
+        assertEquals(0, result, "Fixture source should compile");
+        Path classPath = classes.resolve(classFile.replace('.', '/') + ".class");
+        byte[] classBytes = Files.readAllBytes(classPath);
+
+        Manifest manifest = new Manifest();
+        manifest.getMainAttributes().put(Attributes.Name.MANIFEST_VERSION, "1.0");
+        if (mainClass != null) {
+            manifest.getMainAttributes().put(Attributes.Name.MAIN_CLASS, mainClass);
+        }
+        var output = new java.io.ByteArrayOutputStream();
+        try (var jar = new JarOutputStream(output, manifest)) {
+            jar.putNextEntry(new JarEntry(classFile.replace('.', '/') + ".class"));
+            jar.write(classBytes);
+            jar.closeEntry();
+            for (var entry : extra.entrySet()) {
+                jar.putNextEntry(new JarEntry(entry.getKey()));
+                jar.write(entry.getValue());
+                jar.closeEntry();
+            }
+        }
+        return output.toByteArray();
+    }
+
+    private static byte[] mrpackZip(String indexJson, Map<String, byte[]> files) throws IOException {
+        var out = new ByteArrayOutputStream();
+        try (var zip = new ZipOutputStream(out)) {
+            if (indexJson != null) {
+                zip.putNextEntry(new ZipEntry("modrinth.index.json"));
+                zip.write(indexJson.getBytes(StandardCharsets.UTF_8));
+                zip.closeEntry();
+            }
+            for (var entry : files.entrySet()) {
+                zip.putNextEntry(new ZipEntry(entry.getKey()));
+                zip.write(entry.getValue());
+                zip.closeEntry();
+            }
+        }
+        return out.toByteArray();
+    }
+
+    private static String sha512(byte[] data) throws Exception {
+        return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-512").digest(data));
+    }
 
     @AfterEach
     void stop() {
@@ -51,8 +158,6 @@ class MinecraftLauncherTest {
             server = null;
         }
     }
-
-    // --- tests merged from LauncherTest ---
 
     @Test
     void installsLaunchesAndRepairsModernClient() throws Exception {
@@ -104,6 +209,8 @@ class MinecraftLauncherTest {
         assertTrue(output.contains("ARGS=[--gameDir, " + instance
                 + ", TestPlayer, bb77495aa7403169a23869654c8bd2c1, 0, legacy]"), output);
     }
+
+    // --- tests merged from LauncherCatalogApiTest ---
 
     @Test
     void extractsLegacyNativesAndExpandsSessionArguments() throws Exception {
@@ -165,6 +272,8 @@ class MinecraftLauncherTest {
         }
     }
 
+    // --- test merged from PublicApiContractTest ---
+
     @Test
     void rejectsNativeEntriesOutsideTheGameRunDirectory() throws Exception {
         Path cache = temp.resolve("cache");
@@ -177,8 +286,6 @@ class MinecraftLauncherTest {
             }
         }
     }
-
-    // --- tests merged from LauncherAdvancedTest ---
 
     @Test
     void catalogFallbackWithoutLocalCopyFailsAndUnknownVersionIsRejected() throws Exception {
@@ -193,6 +300,8 @@ class MinecraftLauncherTest {
         assertEquals("test", offline.versions().latestRelease());
         assertThrows(IllegalArgumentException.class, () -> offline.versionInfo("missing"));
     }
+
+    // --- shared helpers ---
 
     @Test
     void corruptedCachedCatalogIsDiscardedAndReplaced() throws Exception {
@@ -362,8 +471,6 @@ class MinecraftLauncherTest {
                 .resolve(ArtifactStore.hash(local, "SHA-256")).resolve(".installed")));
     }
 
-    // --- tests merged from LauncherCatalogApiTest ---
-
     @Test
     void publicLoaderVersionsReturnsOrderedFabricAndQuiltVersions() throws Exception {
         startServer();
@@ -399,17 +506,18 @@ class MinecraftLauncherTest {
                 () -> launcher(temp.resolve("cache")).optiFineVersions("../escape"));
     }
 
-    // --- test merged from PublicApiContractTest ---
-
     @Test
     void loginMicrosoftRejectsNullArguments() {
         var launcher = new MinecraftLauncher(temp.resolve("cache"));
-        assertThrows(NullPointerException.class, () -> launcher.loginMicrosoft(null, p -> {}));
+        assertThrows(NullPointerException.class, () -> launcher.loginMicrosoft(null, p -> {
+        }));
         assertThrows(NullPointerException.class, () -> launcher.loginMicrosoft("client", null));
         assertThrows(NullPointerException.class,
-                () -> launcher.loginMicrosoft(null, temp.resolve("dir"), p -> {}));
+                () -> launcher.loginMicrosoft(null, temp.resolve("dir"), p -> {
+                }));
         assertThrows(NullPointerException.class,
-                () -> launcher.loginMicrosoft("client", null, p -> {}));
+                () -> launcher.loginMicrosoft("client", null, p -> {
+                }));
         assertThrows(NullPointerException.class,
                 () -> launcher.loginMicrosoft("client", temp.resolve("dir"), null));
     }
@@ -437,21 +545,8 @@ class MinecraftLauncherTest {
         assertThrows(java.io.IOException.class,
                 () -> launcher.installOptiFine("1.20.1", temp.resolve("missing.jar"), temp.resolve("game")));
         assertThrows(IllegalArgumentException.class,
-                () -> launcher.installOptiFine("../bad", temp.resolve("installer.jar"), temp.resolve("game"), p -> {}));
-    }
-
-    // --- shared helpers ---
-
-    private static String run(Installation installed, LaunchOptions options, String playerName) throws Exception {
-        Process game = installed.launch(options, playerName);
-        try {
-            assertTrue(game.waitFor(20, TimeUnit.SECONDS), "Fixture client did not exit");
-            String output = new String(game.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
-            assertEquals(0, game.exitValue(), output);
-            return output;
-        } finally {
-            game.destroyForcibly();
-        }
+                () -> launcher.installOptiFine("../bad", temp.resolve("installer.jar"), temp.resolve("game"), p -> {
+                }));
     }
 
     @Test
@@ -502,171 +597,6 @@ class MinecraftLauncherTest {
         assertTrue(Files.isRegularFile(jdk.resolve("bin/java")));
     }
 
-    private static byte[] jdkZip() throws IOException {
-        var out = new ByteArrayOutputStream();
-        try (var zip = new ZipOutputStream(out)) {
-            zip.putNextEntry(new ZipEntry("jdk-17.0.5+8/bin/java"));
-            zip.write("fake java".getBytes(StandardCharsets.UTF_8));
-            zip.closeEntry();
-        }
-        return out.toByteArray();
-    }
-
-    private static byte[] adoptiumCatalog(int major, String filename, String downloadUrl, String sha256) {
-        return new Gson().toJson(List.of(Map.of(
-                "version", "17.0.5+8",
-                "files", List.of(Map.of("filename", filename, "download_url", downloadUrl,
-                        "checksum", "sha256:" + sha256))))).getBytes(StandardCharsets.UTF_8);
-    }
-
-    private static String sha256Hex(byte[] bytes) throws Exception {
-        return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes));
-    }
-
-    private static Path javaExecutable() {
-        String name = System.getProperty("os.name").startsWith("Windows") ? "java.exe" : "java";
-        return Path.of(System.getProperty("java.home"), "bin", name);
-    }
-
-    public static class TinyClient {
-        public static void main(String[] args) throws IOException {
-            System.out.println("ARGS=" + java.util.Arrays.toString(args));
-            String logging = System.getProperty("litemc.fixture.logging");
-            if (logging != null) {
-                System.out.println("LOGGING=" + Files.readString(Path.of(logging)));
-                System.out.println("EXTRA=" + System.getProperty("litemc.fixture"));
-            } else {
-                Path natives = Path.of(System.getProperty("java.library.path"));
-                System.out.println("NATIVE=" + Files.readString(natives.resolve("native.bin")));
-                System.out.println("IGNORED=" + Files.exists(natives.resolve("META-INF/ignored")));
-            }
-        }
-    }
-
-    private static final class Fixture implements AutoCloseable {
-        private static final Gson JSON = new Gson();
-        private final HttpServer server;
-        private final URI base;
-        private final Map<String, byte[]> routes = new ConcurrentHashMap<>();
-
-        Fixture(boolean legacy, String nativeEntry) throws Exception {
-            server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
-            base = URI.create("http://127.0.0.1:" + server.getAddress().getPort() + "/");
-            String className = TinyClient.class.getName().replace('.', '/') + ".class";
-            byte[] tinyClass;
-            try (var input = TinyClient.class.getResourceAsStream("/" + className)) {
-                tinyClass = input.readAllBytes();
-            }
-            var client = file("client", archive(Map.of(className, tinyClass)));
-            var linux = file("library", archive(Map.of()));
-            linux.put("path", "linux.jar");
-            var windows = file("windows", archive(Map.of()));
-            windows.put("path", "windows.jar");
-            var libraries = new ArrayList<>(List.of(
-                    Map.of("name", "fixture:linux:1", "downloads", Map.of("artifact", linux),
-                            "rules", List.of(Map.of("action", "allow", "os", Map.of("name", "linux", "arch", "amd64")))),
-                    Map.of("name", "fixture:windows:1", "downloads", Map.of("artifact", windows),
-                            "rules", List.of(Map.of("action", "allow"),
-                                    Map.of("action", "disallow", "os", Map.of("name", "linux", "version", "6\\..*"))))
-            ));
-
-            byte[] asset = bytes("fixture asset");
-            String assetHash = sha1(asset);
-            routes.put("/objects/" + assetHash.substring(0, 2) + "/" + assetHash, asset);
-            var assetFields = Map.of("hash", assetHash, "size", asset.length);
-            var index = file("index", json(Map.of("virtual", true, "map_to_resources", true,
-                    "objects", Map.of("text/example.txt", assetFields, "text/alias.txt", assetFields))));
-            index.put("id", "test");
-
-            Map<String, Object> details = new HashMap<>(Map.of(
-                    "id", "test", "type", "release", "mainClass", TinyClient.class.getName(),
-                    "downloads", Map.of("client", client), "assetIndex", index, "libraries", libraries));
-            if (legacy) {
-                var nativeFile = file("native", archive(Map.of(nativeEntry, bytes("native contents"),
-                        "META-INF/ignored", bytes("ignore"))));
-                nativeFile.put("path", "native.zip");
-                libraries.add(Map.of("name", "fixture:native:1",
-                        "downloads", Map.of("classifiers", Map.of("natives-64", nativeFile)),
-                        "natives", Map.of("linux", "natives-${arch}"),
-                        "extract", Map.of("exclude", List.of("META-INF/"))));
-                details.put("minecraftArguments", "${auth_player_name} ${auth_session}");
-            } else {
-                var log = file("logging", bytes("client logging configuration"));
-                log.put("id", "fixture.xml");
-                details.put("logging", Map.of("client", Map.of("argument", "-Dlitemc.fixture.logging=${path}", "file", log)));
-                details.put("javaVersion", Map.of("majorVersion", 17));
-                details.put("arguments", Map.of(
-                        "jvm", List.of("-cp", "${classpath}"),
-                        "game", List.of(feature("is_demo_user", "--demo"),
-                                feature("has_custom_resolution", List.of("--width", "${resolution_width}",
-                                        "--height", "${resolution_height}")), "--gameDir", "${game_directory}",
-                                "${auth_player_name}", "${auth_uuid}", "${auth_access_token}", "${user_type}")));
-            }
-
-            var version = file("version", json(details));
-            version.put("id", "test");
-            version.put("type", "release");
-            routes.put("/manifest", json(Map.of("latest", Map.of("release", "test", "snapshot", "test"),
-                    "versions", List.of(version))));
-            server.createContext("/", exchange -> {
-                try (exchange) {
-                    byte[] response = routes.get(exchange.getRequestURI().getPath());
-                    if (response == null) {
-                        exchange.sendResponseHeaders(404, -1);
-                    } else {
-                        exchange.sendResponseHeaders(200, response.length);
-                        exchange.getResponseBody().write(response);
-                    }
-                }
-            });
-            server.start();
-        }
-
-        MinecraftLauncher launcher(Path cache) {
-            return new MinecraftLauncher(cache, base.resolve("manifest"), base.resolve("objects/"),
-                    new Platform("linux", "6.12", "amd64"));
-        }
-
-        private Map<String, Object> file(String key, byte[] data) throws Exception {
-            routes.put("/" + key, data);
-            return new HashMap<>(Map.of("url", base.resolve(key).toString(),
-                    "size", data.length, "sha1", sha1(data)));
-        }
-
-        @Override
-        public void close() {
-            server.stop(0);
-        }
-
-        private static Map<String, Object> feature(String name, Object value) {
-            return Map.of("rules", List.of(Map.of("action", "allow", "features", Map.of(name, true))), "value", value);
-        }
-
-        private static String sha1(byte[] data) throws Exception {
-            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-1").digest(data));
-        }
-
-        private static byte[] archive(Map<String, byte[]> files) throws IOException {
-            var bytes = new ByteArrayOutputStream();
-            try (var zip = new ZipOutputStream(bytes)) {
-                for (var file : files.entrySet()) {
-                    zip.putNextEntry(new ZipEntry(file.getKey()));
-                    zip.write(file.getValue());
-                    zip.closeEntry();
-                }
-            }
-            return bytes.toByteArray();
-        }
-
-        private static byte[] json(Object object) {
-            return bytes(JSON.toJson(object));
-        }
-
-        private static byte[] bytes(String value) {
-            return value.getBytes(StandardCharsets.UTF_8);
-        }
-    }
-
     private void startServer() throws IOException {
         server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         base = URI.create("http://127.0.0.1:" + server.getAddress().getPort() + "/");
@@ -688,17 +618,15 @@ class MinecraftLauncherTest {
         server.start();
     }
 
-    private static String sha1(byte[] bytes) throws Exception {
-        return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-1").digest(bytes));
-    }
-
     private Map<String, Object> file(String path, byte[] data) throws Exception {
         routes.put(path, data);
         return new LinkedHashMap<>(Map.of("url", base.resolve(path.substring(1)).toString(),
                 "size", data.length, "sha1", sha1(data)));
     }
 
-    /** Serves a minimal standalone vanilla version "test" with no assets. */
+    /**
+     * Serves a minimal standalone vanilla version "test" with no assets.
+     */
     private void serveVanilla() throws Exception {
         byte[] client = "client".getBytes(StandardCharsets.UTF_8);
         Map<String, Object> clientFile = file("/client", client);
@@ -741,47 +669,6 @@ class MinecraftLauncherTest {
     private MinecraftLauncher launcher(Path cache) {
         return new MinecraftLauncher(cache, base.resolve("manifest"), base.resolve("objects/"),
                 new Platform("linux", "6.12", "amd64"), endpoints(), base.resolve("optifine/"));
-    }
-
-    private static byte[] json(Object value) {
-        return new com.google.gson.Gson().toJson(value).getBytes(StandardCharsets.UTF_8);
-    }
-
-    private static Map<String, Object> versionEntry(String id, String url, byte[] body) throws Exception {
-        return new LinkedHashMap<>(Map.of("id", id, "type", "release",
-                "url", url, "sha1", sha1(body)));
-    }
-
-    private static byte[] fixtureJar(String classFile, String source, String mainClass, Map<String, byte[]> extra)
-            throws Exception {
-        Path work = Files.createTempDirectory("fixture-compile");
-        Path sourceFile = work.resolve(classFile.substring(classFile.lastIndexOf('.') + 1) + ".java");
-        Files.writeString(sourceFile, source);
-        Path classes = Files.createDirectories(work.resolve("classes"));
-        assertNotNull(ToolProvider.getSystemJavaCompiler(), "Tests require a JDK compiler");
-        int result = ToolProvider.getSystemJavaCompiler().run(null, null, null,
-                "-d", classes.toString(), "-cp", System.getProperty("java.class.path"), sourceFile.toString());
-        assertEquals(0, result, "Fixture source should compile");
-        Path classPath = classes.resolve(classFile.replace('.', '/') + ".class");
-        byte[] classBytes = Files.readAllBytes(classPath);
-
-        Manifest manifest = new Manifest();
-        manifest.getMainAttributes().put(Attributes.Name.MANIFEST_VERSION, "1.0");
-        if (mainClass != null) {
-            manifest.getMainAttributes().put(Attributes.Name.MAIN_CLASS, mainClass);
-        }
-        var output = new java.io.ByteArrayOutputStream();
-        try (var jar = new JarOutputStream(output, manifest)) {
-            jar.putNextEntry(new JarEntry(classFile.replace('.', '/') + ".class"));
-            jar.write(classBytes);
-            jar.closeEntry();
-            for (var entry : extra.entrySet()) {
-                jar.putNextEntry(new JarEntry(entry.getKey()));
-                jar.write(entry.getValue());
-                jar.closeEntry();
-            }
-        }
-        return output.toByteArray();
     }
 
     @Test
@@ -1171,28 +1058,6 @@ class MinecraftLauncherTest {
         assertTrue(Files.isRegularFile(temp.resolve("cache/modpacks/P1/pack.mrpack")));
     }
 
-    private static byte[] mrpackZip(String indexJson, Map<String, byte[]> files) throws IOException {
-        var out = new ByteArrayOutputStream();
-        try (var zip = new ZipOutputStream(out)) {
-            if (indexJson != null) {
-                zip.putNextEntry(new ZipEntry("modrinth.index.json"));
-                zip.write(indexJson.getBytes(StandardCharsets.UTF_8));
-                zip.closeEntry();
-            }
-            for (var entry : files.entrySet()) {
-                zip.putNextEntry(new ZipEntry(entry.getKey()));
-                zip.write(entry.getValue());
-                zip.closeEntry();
-            }
-        }
-        return out.toByteArray();
-    }
-
-    private static String sha512(byte[] data) throws Exception {
-        return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-512").digest(data));
-    }
-
-
     @Test
     void loginMicrosoftSavesAccountThroughStubbedLogin() throws Exception {
         startServer();
@@ -1238,5 +1103,144 @@ class MinecraftLauncherTest {
                 new Platform("linux", "6.12", "amd64"), endpoints(), base.resolve("optifine/"),
                 base.resolve("adoptium/"), base.resolve("modrinth/"),
                 base.resolve("curseforge/"), null);
+    }
+
+    public static class TinyClient {
+        public static void main(String[] args) throws IOException {
+            System.out.println("ARGS=" + java.util.Arrays.toString(args));
+            String logging = System.getProperty("litemc.fixture.logging");
+            if (logging != null) {
+                System.out.println("LOGGING=" + Files.readString(Path.of(logging)));
+                System.out.println("EXTRA=" + System.getProperty("litemc.fixture"));
+            } else {
+                Path natives = Path.of(System.getProperty("java.library.path"));
+                System.out.println("NATIVE=" + Files.readString(natives.resolve("native.bin")));
+                System.out.println("IGNORED=" + Files.exists(natives.resolve("META-INF/ignored")));
+            }
+        }
+    }
+
+    private static final class Fixture implements AutoCloseable {
+        private static final Gson JSON = new Gson();
+        private final HttpServer server;
+        private final URI base;
+        private final Map<String, byte[]> routes = new ConcurrentHashMap<>();
+
+        Fixture(boolean legacy, String nativeEntry) throws Exception {
+            server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+            base = URI.create("http://127.0.0.1:" + server.getAddress().getPort() + "/");
+            String className = TinyClient.class.getName().replace('.', '/') + ".class";
+            byte[] tinyClass;
+            try (var input = TinyClient.class.getResourceAsStream("/" + className)) {
+                tinyClass = input.readAllBytes();
+            }
+            var client = file("client", archive(Map.of(className, tinyClass)));
+            var linux = file("library", archive(Map.of()));
+            linux.put("path", "linux.jar");
+            var windows = file("windows", archive(Map.of()));
+            windows.put("path", "windows.jar");
+            var libraries = new ArrayList<>(List.of(
+                    Map.of("name", "fixture:linux:1", "downloads", Map.of("artifact", linux),
+                            "rules", List.of(Map.of("action", "allow", "os", Map.of("name", "linux", "arch", "amd64")))),
+                    Map.of("name", "fixture:windows:1", "downloads", Map.of("artifact", windows),
+                            "rules", List.of(Map.of("action", "allow"),
+                                    Map.of("action", "disallow", "os", Map.of("name", "linux", "version", "6\\..*"))))
+            ));
+
+            byte[] asset = bytes("fixture asset");
+            String assetHash = sha1(asset);
+            routes.put("/objects/" + assetHash.substring(0, 2) + "/" + assetHash, asset);
+            var assetFields = Map.of("hash", assetHash, "size", asset.length);
+            var index = file("index", json(Map.of("virtual", true, "map_to_resources", true,
+                    "objects", Map.of("text/example.txt", assetFields, "text/alias.txt", assetFields))));
+            index.put("id", "test");
+
+            Map<String, Object> details = new HashMap<>(Map.of(
+                    "id", "test", "type", "release", "mainClass", TinyClient.class.getName(),
+                    "downloads", Map.of("client", client), "assetIndex", index, "libraries", libraries));
+            if (legacy) {
+                var nativeFile = file("native", archive(Map.of(nativeEntry, bytes("native contents"),
+                        "META-INF/ignored", bytes("ignore"))));
+                nativeFile.put("path", "native.zip");
+                libraries.add(Map.of("name", "fixture:native:1",
+                        "downloads", Map.of("classifiers", Map.of("natives-64", nativeFile)),
+                        "natives", Map.of("linux", "natives-${arch}"),
+                        "extract", Map.of("exclude", List.of("META-INF/"))));
+                details.put("minecraftArguments", "${auth_player_name} ${auth_session}");
+            } else {
+                var log = file("logging", bytes("client logging configuration"));
+                log.put("id", "fixture.xml");
+                details.put("logging", Map.of("client", Map.of("argument", "-Dlitemc.fixture.logging=${path}", "file", log)));
+                details.put("javaVersion", Map.of("majorVersion", 17));
+                details.put("arguments", Map.of(
+                        "jvm", List.of("-cp", "${classpath}"),
+                        "game", List.of(feature("is_demo_user", "--demo"),
+                                feature("has_custom_resolution", List.of("--width", "${resolution_width}",
+                                        "--height", "${resolution_height}")), "--gameDir", "${game_directory}",
+                                "${auth_player_name}", "${auth_uuid}", "${auth_access_token}", "${user_type}")));
+            }
+
+            var version = file("version", json(details));
+            version.put("id", "test");
+            version.put("type", "release");
+            routes.put("/manifest", json(Map.of("latest", Map.of("release", "test", "snapshot", "test"),
+                    "versions", List.of(version))));
+            server.createContext("/", exchange -> {
+                try (exchange) {
+                    byte[] response = routes.get(exchange.getRequestURI().getPath());
+                    if (response == null) {
+                        exchange.sendResponseHeaders(404, -1);
+                    } else {
+                        exchange.sendResponseHeaders(200, response.length);
+                        exchange.getResponseBody().write(response);
+                    }
+                }
+            });
+            server.start();
+        }
+
+        private static Map<String, Object> feature(String name, Object value) {
+            return Map.of("rules", List.of(Map.of("action", "allow", "features", Map.of(name, true))), "value", value);
+        }
+
+        private static String sha1(byte[] data) throws Exception {
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-1").digest(data));
+        }
+
+        private static byte[] archive(Map<String, byte[]> files) throws IOException {
+            var bytes = new ByteArrayOutputStream();
+            try (var zip = new ZipOutputStream(bytes)) {
+                for (var file : files.entrySet()) {
+                    zip.putNextEntry(new ZipEntry(file.getKey()));
+                    zip.write(file.getValue());
+                    zip.closeEntry();
+                }
+            }
+            return bytes.toByteArray();
+        }
+
+        private static byte[] json(Object object) {
+            return bytes(JSON.toJson(object));
+        }
+
+        private static byte[] bytes(String value) {
+            return value.getBytes(StandardCharsets.UTF_8);
+        }
+
+        MinecraftLauncher launcher(Path cache) {
+            return new MinecraftLauncher(cache, base.resolve("manifest"), base.resolve("objects/"),
+                    new Platform("linux", "6.12", "amd64"));
+        }
+
+        private Map<String, Object> file(String key, byte[] data) throws Exception {
+            routes.put("/" + key, data);
+            return new HashMap<>(Map.of("url", base.resolve(key).toString(),
+                    "size", data.length, "sha1", sha1(data)));
+        }
+
+        @Override
+        public void close() {
+            server.stop(0);
+        }
     }
 }

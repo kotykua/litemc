@@ -10,8 +10,8 @@ import java.util.Objects;
  * paths of the deployed pack files.
  *
  * @param installation the base installation built from the pack dependencies
- * @param index the modpack index
- * @param files the paths of the installed pack files
+ * @param index        the modpack index
+ * @param files        the paths of the installed pack files
  */
 public record ModpackInstallation(Installation installation, MrpackIndex index,
                                   List<Path> files) {

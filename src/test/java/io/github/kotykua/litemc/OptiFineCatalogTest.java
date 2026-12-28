@@ -38,6 +38,34 @@ class OptiFineCatalogTest {
     private HttpServer server;
     private OptiFineCatalog catalog;
 
+    private static byte[] emptyJar() throws IOException {
+        var output = new ByteArrayOutputStream();
+        try (var jar = new JarOutputStream(output)) {
+            jar.putNextEntry(new JarEntry("empty.txt"));
+            jar.write(1);
+            jar.closeEntry();
+        }
+        return output.toByteArray();
+    }
+
+    private static byte[] installerJar() throws IOException {
+        var output = new ByteArrayOutputStream();
+        try (var jar = new JarOutputStream(output)) {
+            jar.putNextEntry(new JarEntry("optifine/Installer.class"));
+            jar.write(1);
+            jar.closeEntry();
+        }
+        return output.toByteArray();
+    }
+
+    private static String sha1(byte[] data) {
+        try {
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-1").digest(data));
+        } catch (java.security.NoSuchAlgorithmException failure) {
+            throw new AssertionError(failure);
+        }
+    }
+
     @BeforeEach
     void startServer() throws IOException {
         server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
@@ -183,33 +211,5 @@ class OptiFineCatalogTest {
                 exchange.sendResponseHeaders(302, -1);
             }
         });
-    }
-
-    private static byte[] emptyJar() throws IOException {
-        var output = new ByteArrayOutputStream();
-        try (var jar = new JarOutputStream(output)) {
-            jar.putNextEntry(new JarEntry("empty.txt"));
-            jar.write(1);
-            jar.closeEntry();
-        }
-        return output.toByteArray();
-    }
-
-    private static byte[] installerJar() throws IOException {
-        var output = new ByteArrayOutputStream();
-        try (var jar = new JarOutputStream(output)) {
-            jar.putNextEntry(new JarEntry("optifine/Installer.class"));
-            jar.write(1);
-            jar.closeEntry();
-        }
-        return output.toByteArray();
-    }
-
-    private static String sha1(byte[] data) {
-        try {
-            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-1").digest(data));
-        } catch (java.security.NoSuchAlgorithmException failure) {
-            throw new AssertionError(failure);
-        }
     }
 }

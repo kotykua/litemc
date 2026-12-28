@@ -29,6 +29,10 @@ class CurseForgeCatalogTest {
     private URI api;
     private CurseForgeCatalog catalog;
 
+    private static String sha1(byte[] data) throws Exception {
+        return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-1").digest(data));
+    }
+
     @BeforeEach
     void startServer() throws IOException {
         server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
@@ -61,10 +65,6 @@ class CurseForgeCatalogTest {
                 exchange.getResponseBody().write(body);
             }
         });
-    }
-
-    private static String sha1(byte[] data) throws Exception {
-        return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-1").digest(data));
     }
 
     private String searchJson(long id, String name, String slug, int classId) {
@@ -242,17 +242,23 @@ class CurseForgeCatalogTest {
                 true, false, api.resolve("files/pack.zip").toString(), sha1(data), null, (long) data.length);
 
         assertEquals(cache.resolve("game/mods/pack.zip"),
-                catalog.install("mod", List.of(file), cache.resolve("game"), p -> {}).get(0));
+                catalog.install("mod", List.of(file), cache.resolve("game"), p -> {
+                }).get(0));
         assertEquals(cache.resolve("game/modpacks/pack.zip"),
-                catalog.install("modpack", List.of(file), cache.resolve("game"), p -> {}).get(0));
+                catalog.install("modpack", List.of(file), cache.resolve("game"), p -> {
+                }).get(0));
         assertEquals(cache.resolve("game/resourcepacks/pack.zip"),
-                catalog.install("resourcepack", List.of(file), cache.resolve("game"), p -> {}).get(0));
+                catalog.install("resourcepack", List.of(file), cache.resolve("game"), p -> {
+                }).get(0));
         assertEquals(cache.resolve("game/shaderpacks/pack.zip"),
-                catalog.install("shader", List.of(file), cache.resolve("game"), p -> {}).get(0));
+                catalog.install("shader", List.of(file), cache.resolve("game"), p -> {
+                }).get(0));
         assertEquals(cache.resolve("game/worlds/pack.zip"),
-                catalog.install("world", List.of(file), cache.resolve("game"), p -> {}).get(0));
+                catalog.install("world", List.of(file), cache.resolve("game"), p -> {
+                }).get(0));
         assertEquals(cache.resolve("game/datapacks/pack.zip"),
-                catalog.install("datapack", List.of(file), cache.resolve("game"), p -> {}).get(0));
+                catalog.install("datapack", List.of(file), cache.resolve("game"), p -> {
+                }).get(0));
     }
 
     @Test
@@ -262,7 +268,8 @@ class CurseForgeCatalogTest {
         CurseForgeFile file = new CurseForgeFile(5, 1, "nosum.jar", null, List.of(),
                 true, false, api.resolve("files/nosum.jar").toString(), null, null, (long) data.length);
 
-        List<Path> installed = catalog.install("mod", List.of(file), cache.resolve("game"), p -> {});
+        List<Path> installed = catalog.install("mod", List.of(file), cache.resolve("game"), p -> {
+        });
         assertArrayEquals(data, Files.readAllBytes(installed.get(0)));
     }
 
@@ -271,7 +278,8 @@ class CurseForgeCatalogTest {
         CurseForgeFile file = new CurseForgeFile(5, 1, "../evil.jar", "release", List.of(),
                 true, false, api.resolve("files/evil.jar").toString(), null, null, 1L);
         IOException failure = assertThrows(IOException.class,
-                () -> catalog.install("mod", List.of(file), cache.resolve("game"), p -> {}));
+                () -> catalog.install("mod", List.of(file), cache.resolve("game"), p -> {
+                }));
         assertEquals("Invalid Minecraft file path: ../evil.jar", failure.getMessage());
     }
 
@@ -280,7 +288,8 @@ class CurseForgeCatalogTest {
         CurseForgeFile file = new CurseForgeFile(5, 1, "evil.jar", "release", List.of(),
                 true, false, "https://evil.example.com/evil.jar", null, null, 1L);
         IOException failure = assertThrows(IOException.class,
-                () -> catalog.install("mod", List.of(file), cache.resolve("game"), p -> {}));
+                () -> catalog.install("mod", List.of(file), cache.resolve("game"), p -> {
+                }));
         assertTrue(failure.getMessage().contains("Download host is not allowed"));
     }
 
@@ -324,7 +333,8 @@ class CurseForgeCatalogTest {
         CurseForgeFile file = new CurseForgeFile(5, 1, "sodium.jar", "release", List.of(),
                 true, false, api.resolve("files/sodium.jar").toString(), sha1(data), null, (long) data.length);
 
-        catalog.install("mod", List.of(file), cache.resolve("game"), p -> {});
+        catalog.install("mod", List.of(file), cache.resolve("game"), p -> {
+        });
         assertNull(downloadKey.get());
     }
 
@@ -369,13 +379,15 @@ class CurseForgeCatalogTest {
         List<CurseForgeFile> files = catalog.files("mod", "sodium", "1.20.1");
         assertNull(files.get(0).sha1());
         assertEquals(md5, files.get(0).md5());
-        List<Path> installed = catalog.install("mod", files, cache.resolve("game"), p -> {});
+        List<Path> installed = catalog.install("mod", files, cache.resolve("game"), p -> {
+        });
         assertArrayEquals(data, Files.readAllBytes(installed.get(0)));
 
         // A corrupted file that matches neither checksum is re-downloaded.
         Path target = installed.get(0);
         Files.write(target, "corrupted".getBytes(UTF_8));
-        catalog.install("mod", files, cache.resolve("game"), p -> {});
+        catalog.install("mod", files, cache.resolve("game"), p -> {
+        });
         assertArrayEquals(data, Files.readAllBytes(target));
     }
 
@@ -387,13 +399,13 @@ class CurseForgeCatalogTest {
                 int index = page.incrementAndGet();
                 byte[] body = (index == 1
                         ? """
-                          {"data":[{"id":1,"name":"One","slug":"one","gameId":432,"classId":6}],
-                           "pagination":{"index":1,"pageSize":1,"resultCount":1,"totalCount":2}}
-                          """
+                        {"data":[{"id":1,"name":"One","slug":"one","gameId":432,"classId":6}],
+                         "pagination":{"index":1,"pageSize":1,"resultCount":1,"totalCount":2}}
+                        """
                         : """
-                          {"data":[{"id":2,"name":"Two","slug":"two","gameId":432,"classId":6}],
-                           "pagination":{"index":2,"pageSize":1,"resultCount":1,"totalCount":2}}
-                          """).getBytes(UTF_8);
+                        {"data":[{"id":2,"name":"Two","slug":"two","gameId":432,"classId":6}],
+                         "pagination":{"index":2,"pageSize":1,"resultCount":1,"totalCount":2}}
+                        """).getBytes(UTF_8);
                 exchange.sendResponseHeaders(200, body.length);
                 exchange.getResponseBody().write(body);
             }

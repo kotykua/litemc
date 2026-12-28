@@ -4,14 +4,24 @@ package io.github.kotykua.litemc;
  * Loader identifiers supported by LiteMC.
  */
 public enum Loader {
-    /** Forge. */
+    /**
+     * Forge.
+     */
     FORGE,
-    /** NeoForge. */
+    /**
+     * NeoForge.
+     */
     NEOFORGE,
-    /** Fabric. */
+    /**
+     * Fabric.
+     */
     FABRIC,
-    /** Quilt. */
+    /**
+     * Quilt.
+     */
     QUILT,
-    /** LiteLoader. */
+    /**
+     * LiteLoader.
+     */
     LITELOADER
 }

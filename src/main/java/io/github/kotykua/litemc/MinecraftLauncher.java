@@ -20,9 +20,13 @@ import java.util.stream.Stream;
  * CurseForge content, JDKs, and Microsoft account login.
  */
 public final class MinecraftLauncher {
-    /** The Mojang version manifest URL. */
+    /**
+     * The Mojang version manifest URL.
+     */
     private static final URI MANIFEST = URI.create("https://piston-meta.mojang.com/mc/game/version_manifest_v2.json");
-    /** The Mojang version content base URL. */
+    /**
+     * The Mojang version content base URL.
+     */
     private static final URI OBJECTS = URI.create("https://resources.download.minecraft.net/");
 
     /**
@@ -99,7 +103,7 @@ public final class MinecraftLauncher {
      * Creates a launcher that uses the public endpoints and the given
      * CurseForge API key, issued from the CurseForge developer console.
      *
-     * @param cacheDirectory the cache directory
+     * @param cacheDirectory   the cache directory
      * @param curseforgeApiKey the CurseForge API key
      */
     public MinecraftLauncher(Path cacheDirectory, String curseforgeApiKey) {
@@ -112,15 +116,15 @@ public final class MinecraftLauncher {
     /**
      * Creates a launcher with explicit endpoints and component endpoints.
      *
-     * @param cacheDirectory the cache directory
-     * @param manifestUri the version manifest URL
-     * @param assetsUri the version content base URL
-     * @param platform the target platform
-     * @param loaderEndpoints the loader endpoints
-     * @param optiFineApi the OptiFine API endpoint
-     * @param adoptiumApi the Adoptium API endpoint
-     * @param modrinthApi the Modrinth API endpoint
-     * @param curseforgeApi the CurseForge API endpoint
+     * @param cacheDirectory   the cache directory
+     * @param manifestUri      the version manifest URL
+     * @param assetsUri        the version content base URL
+     * @param platform         the target platform
+     * @param loaderEndpoints  the loader endpoints
+     * @param optiFineApi      the OptiFine API endpoint
+     * @param adoptiumApi      the Adoptium API endpoint
+     * @param modrinthApi      the Modrinth API endpoint
+     * @param curseforgeApi    the CurseForge API endpoint
      * @param curseforgeApiKey the CurseForge API key
      */
     MinecraftLauncher(Path cacheDirectory, URI manifestUri, URI assetsUri, Platform platform,
@@ -148,9 +152,9 @@ public final class MinecraftLauncher {
      * Creates a launcher with the public manifest and default component endpoints.
      *
      * @param cacheDirectory the cache directory
-     * @param manifestUri the version manifest URL
-     * @param assetsUri the version content base URL
-     * @param platform the target platform
+     * @param manifestUri    the version manifest URL
+     * @param assetsUri      the version content base URL
+     * @param platform       the target platform
      */
     MinecraftLauncher(Path cacheDirectory, URI manifestUri, URI assetsUri, Platform platform) {
         this(cacheDirectory, manifestUri, assetsUri, platform, LoaderCatalog.defaultEndpoints(),
@@ -161,12 +165,12 @@ public final class MinecraftLauncher {
     /**
      * Creates a launcher with explicit loader and OptiFine endpoints.
      *
-     * @param cacheDirectory the cache directory
-     * @param manifestUri the version manifest URL
-     * @param assetsUri the version content base URL
-     * @param platform the target platform
+     * @param cacheDirectory  the cache directory
+     * @param manifestUri     the version manifest URL
+     * @param assetsUri       the version content base URL
+     * @param platform        the target platform
      * @param loaderEndpoints the loader endpoints
-     * @param optiFineApi the OptiFine API endpoint
+     * @param optiFineApi     the OptiFine API endpoint
      */
     MinecraftLauncher(Path cacheDirectory, URI manifestUri, URI assetsUri, Platform platform,
                       Map<Loader, URI> loaderEndpoints, URI optiFineApi) {
@@ -227,533 +231,6 @@ public final class MinecraftLauncher {
     }
 
     /**
-     * Returns the version catalog (latest release and snapshot, all versions).
-     * The catalog is refreshed from the manifest if no cached snapshot exists.
-     *
-     * @return the version catalog
-     * @throws IOException if the manifest cannot be read or parsed
-     * @throws InterruptedException if the thread is interrupted
-     */
-    public VersionCatalog versions() throws IOException, InterruptedException {
-        return refreshCatalog().catalog();
-    }
-
-    /**
-     * Loads the metadata of a single Minecraft version by its ID.
-     *
-     * @param versionId the version ID
-     * @return the version info
-     * @throws IOException if the version metadata cannot be read or parsed
-     * @throws InterruptedException if the thread is interrupted
-     */
-    public VersionInfo versionInfo(String versionId) throws IOException, InterruptedException {
-        return installer.info(loadVersion(versionId));
-    }
-
-    /**
-     * Installs the latest Temurin JDK for Java 17 (the default for current
-     * versions).
-     *
-     * @return the JDK home directory
-     * @throws IOException if no matching JDK is found
-     * @throws InterruptedException if the thread is interrupted
-     */
-    public Path installJdk() throws IOException, InterruptedException {
-        return installJdk(17);
-    }
-
-    /**
-     * Installs the latest Temurin JDK for the given Java major version.
-     *
-     * @param majorVersion the Java major version (e.g. 17)
-     * @return the JDK home directory
-     * @throws IOException if no matching JDK is found
-     * @throws InterruptedException if the thread is interrupted
-     */
-    public Path installJdk(int majorVersion) throws IOException, InterruptedException {
-        JdkCatalog.JdkAsset asset = jdkCatalog.latest(majorVersion, platform);
-        return jdkInstaller.install(asset);
-    }
-
-    /**
-     * Installs the latest Temurin JDK required by the given version.
-     *
-     * @param versionId the version ID
-     * @return the JDK home directory
-     * @throws IOException if the version or the matching JDK cannot be resolved
-     * @throws InterruptedException if the thread is interrupted
-     */
-    public Path installJdkFor(String versionId) throws IOException, InterruptedException {
-        Objects.requireNonNull(versionId, "versionId");
-        return installJdk(versionInfo(versionId).javaMajorVersion());
-    }
-
-    /**
-     * Installs a vanilla version into the given game directory.
-     *
-     * @param versionId the version ID
-     * @param gameDirectory the game directory to install into
-     * @return the resulting installation
-     * @throws IOException if an installation step fails
-     * @throws InterruptedException if the thread is interrupted
-     */
-    public Installation install(String versionId, Path gameDirectory) throws IOException, InterruptedException {
-        return install(versionId, gameDirectory, progress -> {
-        });
-    }
-
-    /**
-     * Installs a vanilla version into the given game directory, reporting
-     * progress through the listener.
-     *
-     * @param versionId the version ID
-     * @param gameDirectory the game directory to install into
-     * @param listener receives progress for each processed file
-     * @return the resulting installation
-     * @throws IOException if an installation step fails
-     * @throws InterruptedException if the thread is interrupted
-     */
-    public Installation install(String versionId, Path gameDirectory, Consumer<InstallProgress> listener)
-            throws IOException, InterruptedException {
-        return installer.install(loadVersion(versionId), gamePath(gameDirectory), Objects.requireNonNull(listener, "listener"));
-    }
-
-    /**
-     * Lists known loader versions for a Minecraft version.
-     *
-     * @param loader the loader
-     * @param minecraftVersion the Minecraft version
-     * @return the loader versions
-     * @throws IOException if the loader versions cannot be fetched
-     * @throws InterruptedException if the thread is interrupted
-     */
-    public List<String> loaderVersions(Loader loader, String minecraftVersion) throws IOException, InterruptedException {
-        return loaders.versions(Objects.requireNonNull(loader, "loader"), minecraftVersion);
-    }
-
-    /**
-     * Installs a loader version (Forge, NeoForge, Fabric, Quilt, or LiteLoader)
-     * into the given game directory. Forge and NeoForge are run in their own
-     * directories under {@code loaders/}; other loaders install a profile that
-     * inherits from the vanilla version.
-     *
-     * @param loader the loader
-     * @param minecraftVersion the Minecraft version
-     * @param loaderVersion the loader version
-     * @param gameDirectory the game directory to install into
-     * @return the resulting installation
-     * @throws IOException if an installation step fails
-     * @throws InterruptedException if the thread is interrupted
-     */
-    public Installation install(Loader loader, String minecraftVersion, String loaderVersion, Path gameDirectory)
-            throws IOException, InterruptedException {
-        return install(loader, minecraftVersion, loaderVersion, gameDirectory, progress -> {
-        });
-    }
-
-    /**
-     * Installs a loader version into the given game directory, reporting
-     * progress through the listener.
-     *
-     * @param loader the loader
-     * @param minecraftVersion the Minecraft version
-     * @param loaderVersion the loader version
-     * @param gameDirectory the game directory to install into
-     * @param listener receives progress for each processed file
-     * @return the resulting installation
-     * @throws IOException if an installation step fails
-     * @throws InterruptedException if the thread is interrupted
-     */
-    public Installation install(Loader loader, String minecraftVersion, String loaderVersion, Path gameDirectory,
-                                Consumer<InstallProgress> listener) throws IOException, InterruptedException {
-        Objects.requireNonNull(loader, "loader");
-        Objects.requireNonNull(listener, "listener");
-        Path directory = gamePath(gameDirectory);
-        String minecraft = LoaderCatalog.segment(minecraftVersion);
-        String version = LoaderCatalog.segment(loaderVersion);
-        Metadata.Client vanilla = loadVersion(minecraft);
-        if (loader == Loader.FORGE || loader == Loader.NEOFORGE) {
-            Path root = cacheDirectory.resolve("loaders").resolve(LoaderCatalog.directoryName(loader))
-                    .resolve(minecraft).resolve(version);
-            Path jar = loaders.installer(loader, minecraft, version);
-            return installGenerated(vanilla, root, directory, listener,
-                    repair -> thirdParty.forge(root, jar, vanilla, repair));
-        }
-        Path libraries = cacheDirectory.resolve("libraries");
-        Metadata.Client profile = loaders.profile(loader, minecraft, version, libraries);
-        return installer.install(LoaderProfiles.merge(vanilla, profile, platform), vanilla, libraries, directory, listener);
-    }
-
-    /**
-     * Lists OptiFine builds.
-     *
-     * @return all versions
-     * @throws IOException if the OptiFine catalog cannot be fetched
-     * @throws InterruptedException if the thread is interrupted
-     */
-    public List<OptiFineVersion> optiFineVersions() throws IOException, InterruptedException {
-        return optiFine.versions();
-    }
-
-    /**
-     * Lists OptiFine builds for a Minecraft version.
-     *
-     * @param minecraftVersion the Minecraft version
-     * @return the builds for the version
-     * @throws IOException if the OptiFine catalog cannot be fetched
-     * @throws InterruptedException if the thread is interrupted
-     */
-    public List<OptiFineVersion> optiFineVersions(String minecraftVersion) throws IOException, InterruptedException {
-        return optiFine.versions(minecraftVersion);
-    }
-
-    /**
-     * Installs an OptiFine version into the given game directory.
-     *
-     * @param version the OptiFine version
-     * @param gameDirectory the game directory to install into
-     * @return the resulting installation
-     * @throws IOException if an installation step fails
-     * @throws InterruptedException if the thread is interrupted
-     */
-    public Installation installOptiFine(OptiFineVersion version, Path gameDirectory)
-            throws IOException, InterruptedException {
-        return installOptiFine(version, gameDirectory, progress -> {
-        });
-    }
-
-    /**
-     * Installs an OptiFine version into the given game directory,
-     * reporting progress through the listener.
-     *
-     * @param version the OptiFine version
-     * @param gameDirectory the game directory to install into
-     * @param listener receives progress for each processed file
-     * @return the resulting installation
-     * @throws IOException if an installation step fails
-     * @throws InterruptedException if the thread is interrupted
-     */
-    public Installation installOptiFine(OptiFineVersion version, Path gameDirectory, Consumer<InstallProgress> listener)
-            throws IOException, InterruptedException {
-        Objects.requireNonNull(version, "version");
-        Objects.requireNonNull(listener, "listener");
-        Path directory = gamePath(gameDirectory);
-        Metadata.Client vanilla = loadVersion(LoaderCatalog.segment(version.minecraftVersion()));
-        Path jar = optiFine.installer(version);
-        return installOptiFine(vanilla, jar, directory, listener);
-    }
-
-    /**
-     * Lists Modrinth projects of the given category.
-     *
-     * @param category the category
-     * @return the projects
-     * @throws IOException if the Modrinth search fails
-     * @throws InterruptedException if the thread is interrupted
-     */
-    public List<ModrinthProject> modrinthProjects(String category) throws IOException, InterruptedException {
-        return modrinth.projects(ModrinthCatalog.requireCategory(category));
-    }
-
-    /**
-     * Lists versions of a Modrinth project that support a Minecraft version.
-     *
-     * @param projectSlug the project slug
-     * @param minecraftVersion the Minecraft version
-     * @return the matching versions
-     * @throws IOException if the Modrinth versions request fails
-     * @throws InterruptedException if the thread is interrupted
-     */
-    public List<ModrinthVersion> modrinthVersions(String projectSlug, String minecraftVersion)
-            throws IOException, InterruptedException {
-        Objects.requireNonNull(projectSlug, "projectSlug");
-        Objects.requireNonNull(minecraftVersion, "minecraftVersion");
-        return modrinth.versions(projectSlug, minecraftVersion);
-    }
-
-    /**
-     * Installs the release version of a Modrinth project for a Minecraft
-     * version into the game directory.
-     *
-     * @param category the Modrinth category
-     * @param projectSlug the project slug
-     * @param minecraftVersion the Minecraft version
-     * @param gameDirectory the game directory to install into
-     * @return the installed file paths
-     * @throws IOException if the project has no version for the game version
-     * @throws InterruptedException if the thread is interrupted
-     */
-    public List<Path> installModrinth(String category, String projectSlug, String minecraftVersion,
-                                      Path gameDirectory)
-            throws IOException, InterruptedException {
-        return installModrinth(category, projectSlug, minecraftVersion, gameDirectory, progress -> {
-        });
-    }
-
-    /**
-     * Installs the release version of a Modrinth project into the game
-     * directory, reporting progress through the listener.
-     *
-     * @param category the Modrinth category
-     * @param projectSlug the project slug
-     * @param minecraftVersion the Minecraft version
-     * @param gameDirectory the game directory to install into
-     * @param listener receives progress for each downloaded file
-     * @return the installed file paths
-     * @throws IOException if the project has no version for the game version
-     * @throws InterruptedException if the thread is interrupted
-     */
-    public List<Path> installModrinth(String category, String projectSlug, String minecraftVersion,
-                                      Path gameDirectory, Consumer<InstallProgress> listener)
-            throws IOException, InterruptedException {
-        Objects.requireNonNull(listener, "listener");
-        Path directory = gamePath(gameDirectory);
-        String validCategory = ModrinthCatalog.requireCategory(category);
-        List<ModrinthVersion> versions = modrinthVersions(projectSlug, minecraftVersion);
-        if ("modpack".equals(validCategory)) {
-            ModrinthVersion packVersion = mrpackVersion(versions);
-            if (packVersion != null) {
-                return installPack(packVersion, minecraftVersion, directory, listener).files();
-            }
-        }
-        if (versions.isEmpty()) {
-            throw new IOException("No Modrinth version of " + projectSlug
-                    + " supports Minecraft " + minecraftVersion);
-        }
-        ModrinthVersion version = versions.stream()
-                .filter(candidate -> "release".equals(candidate.versionType()))
-                .findFirst()
-                .orElse(versions.get(0));
-        if (version.files().isEmpty()) {
-            throw new IOException("Modrinth version " + version.id() + " of " + projectSlug + " has no files");
-        }
-        return modrinth.install(validCategory, version, directory, listener);
-    }
-
-    /**
-     * Lists CurseForge projects of the given class.
-     *
-     * @param category the class ({@code mod}, {@code modpack}, {@code resourcepack},
-     * {@code shader}, {@code world}, or {@code datapack})
-     * @return the projects
-     * @throws IOException if the search request fails
-     * @throws InterruptedException if the thread is interrupted
-     */
-    public List<CurseForgeProject> curseForgeProjects(String category) throws IOException, InterruptedException {
-        Objects.requireNonNull(category, "category");
-        return curseForge.projects(CurseForgeCatalog.requireCategory(category));
-    }
-
-    /**
-     * Lists files of a CurseForge project that support the given game version.
-     * Files with no declared game versions (e.g. modpack contents) are kept.
-     *
-     * @param category the class of the project
-     * @param projectSlug the project slug
-     * @param minecraftVersion the Minecraft version
-     * @return the matching files
-     * @throws IOException if the project or its files cannot be found
-     * @throws InterruptedException if the thread is interrupted
-     */
-    public List<CurseForgeFile> curseForgeFiles(String category, String projectSlug, String minecraftVersion)
-            throws IOException, InterruptedException {
-        Objects.requireNonNull(category, "category");
-        Objects.requireNonNull(projectSlug, "projectSlug");
-        Objects.requireNonNull(minecraftVersion, "minecraftVersion");
-        return curseForge.files(CurseForgeCatalog.requireCategory(category), projectSlug, minecraftVersion);
-    }
-
-    /**
-     * Installs the files of a CurseForge project for the given game version
-     * into the game directory class folder ({@code mods}, {@code modpacks},
-     * {@code resourcepacks}, {@code shaderpacks}, {@code worlds}, or
-     * {@code datapacks}).
-     *
-     * @param category the class of the project
-     * @param projectSlug the project slug
-     * @param minecraftVersion the Minecraft version
-     * @param gameDirectory the game directory to install into
-     * @return the installed file paths
-     * @throws IOException if no matching files exist or installation fails
-     * @throws InterruptedException if the thread is interrupted
-     */
-    public List<Path> installCurseForge(String category, String projectSlug, String minecraftVersion,
-                                        Path gameDirectory)
-            throws IOException, InterruptedException {
-        return installCurseForge(category, projectSlug, minecraftVersion, gameDirectory, progress -> {
-        });
-    }
-
-    /**
-     * Installs the files of a CurseForge project into the game directory,
-     * reporting progress through the listener.
-     *
-     * @param category the class of the project
-     * @param projectSlug the project slug
-     * @param minecraftVersion the Minecraft version
-     * @param gameDirectory the game directory to install into
-     * @param listener receives progress for each downloaded file
-     * @return the installed file paths
-     * @throws IOException if no matching files exist or installation fails
-     * @throws InterruptedException if the thread is interrupted
-     */
-    public List<Path> installCurseForge(String category, String projectSlug, String minecraftVersion,
-                                        Path gameDirectory, Consumer<InstallProgress> listener)
-            throws IOException, InterruptedException {
-        Objects.requireNonNull(category, "category");
-        Objects.requireNonNull(projectSlug, "projectSlug");
-        Objects.requireNonNull(minecraftVersion, "minecraftVersion");
-        Objects.requireNonNull(listener, "listener");
-        Path directory = gamePath(gameDirectory);
-        List<CurseForgeFile> files = curseForge.files(CurseForgeCatalog.requireCategory(category), projectSlug,
-                minecraftVersion);
-        List<CurseForgeFile> releases = files.stream()
-                .filter(candidate -> "release".equals(candidate.releaseType()))
-                .toList();
-        if (releases.isEmpty()) {
-            throw new IOException("No CurseForge release files of " + projectSlug
-                    + " support Minecraft " + minecraftVersion);
-        }
-        return curseForge.install(CurseForgeCatalog.requireCategory(category), List.of(releases.get(0)),
-                directory, listener);
-    }
-
-    /**
-     * Installs a Modrinth modpack (.mrpack) of the given project for the
-     * given Minecraft version into the game directory: the client and loaders
-     * the pack depends on are installed from the pack index, then the pack
-     * files and overrides are deployed into the same directory. The pack
-     * archive is downloaded to the cache and reused when it already matches.
-     *
-     * @param projectSlug the modpack project slug
-     * @param minecraftVersion the Minecraft version
-     * @param gameDirectory the game directory to install into
-     * @return the modpack installation
-     * @throws IOException if no .mrpack file is found or installation fails
-     * @throws InterruptedException if the thread is interrupted
-     */
-    public ModpackInstallation installModpack(String projectSlug, String minecraftVersion, Path gameDirectory)
-            throws IOException, InterruptedException {
-        return installModpack(projectSlug, minecraftVersion, gameDirectory, progress -> {
-        });
-    }
-
-    /**
-     * Installs a Modrinth modpack (.mrpack) into the game directory,
-     * reporting progress through the listener. Optional pack files are
-     * installed; use {@link #installModpack(String, String, Path, Consumer, boolean)}
-     * to skip them.
-     *
-     * @param projectSlug the modpack project slug
-     * @param minecraftVersion the Minecraft version
-     * @param gameDirectory the game directory to install into
-     * @param listener receives progress updates during installation
-     * @return the modpack installation
-     * @throws IOException if no .mrpack file is found or installation fails
-     * @throws InterruptedException if the thread is interrupted
-     */
-    public ModpackInstallation installModpack(String projectSlug, String minecraftVersion, Path gameDirectory,
-                                              Consumer<InstallProgress> listener)
-            throws IOException, InterruptedException {
-        return installModpack(projectSlug, minecraftVersion, gameDirectory, listener, true);
-    }
-
-    /**
-     * Installs a Modrinth modpack (.mrpack) into the game directory,
-     * reporting progress through the listener and choosing whether optional
-     * files are installed.
-     *
-     * @param projectSlug the modpack project slug
-     * @param minecraftVersion the Minecraft version
-     * @param gameDirectory the game directory to install into
-     * @param listener receives progress updates during installation
-     * @param includeOptionalFiles whether files marked optional are installed
-     * @return the modpack installation
-     * @throws IOException if no .mrpack file is found or installation fails
-     * @throws InterruptedException if the thread is interrupted
-     */
-    public ModpackInstallation installModpack(String projectSlug, String minecraftVersion, Path gameDirectory,
-                                              Consumer<InstallProgress> listener, boolean includeOptionalFiles)
-            throws IOException, InterruptedException {
-        Objects.requireNonNull(projectSlug, "projectSlug");
-        Objects.requireNonNull(minecraftVersion, "minecraftVersion");
-        Objects.requireNonNull(listener, "listener");
-        Path directory = gamePath(gameDirectory);
-        List<ModrinthVersion> versions = modrinthVersions(projectSlug, minecraftVersion);
-        ModrinthVersion packVersion = mrpackVersion(versions);
-        if (packVersion == null) {
-            throw new IOException("No .mrpack file of " + projectSlug
-                    + " supports Minecraft " + minecraftVersion);
-        }
-        return installPack(packVersion, minecraftVersion, directory, listener, includeOptionalFiles);
-    }
-
-    /**
-     * Installs a released modpack version into the game directory.
-     *
-     * @param packVersion the version holding the .mrpack file
-     * @param minecraftVersion the requested Minecraft version
-     * @param directory the normalized game directory
-     * @param listener receives progress updates during installation
-     * @return the modpack installation
-     * @throws IOException if pack download, validation, or installation fails
-     * @throws InterruptedException if the thread is interrupted
-     */
-    private ModpackInstallation installPack(ModrinthVersion packVersion,
-                                            String minecraftVersion, Path directory,
-                                            Consumer<InstallProgress> listener)
-            throws IOException, InterruptedException {
-        return installPack(packVersion, minecraftVersion, directory, listener, true);
-    }
-
-    /**
-     * Installs a released modpack version into the game directory.
-     *
-     * @param packVersion the version holding the .mrpack file
-     * @param minecraftVersion the requested Minecraft version
-     * @param directory the normalized game directory
-     * @param listener receives progress updates during installation
-     * @param includeOptionalFiles whether files marked optional are installed
-     * @return the modpack installation
-     * @throws IOException if pack download, validation, or installation fails
-     * @throws InterruptedException if the thread is interrupted
-     */
-    private ModpackInstallation installPack(ModrinthVersion packVersion,
-                                            String minecraftVersion, Path directory,
-                                            Consumer<InstallProgress> listener, boolean includeOptionalFiles)
-            throws IOException, InterruptedException {
-        ModrinthFile pack = packVersion.files().stream().filter(MinecraftLauncher::isMrpack)
-                .reduce((first, second) -> second.primary() ? second : first).orElseThrow();
-        ModrinthCatalog.requireDownloadHost(pack.url());
-        Path target = ArtifactStore.resolve(
-                ArtifactStore.resolve(cacheDirectory.resolve("modpacks"), packVersion.id()), pack.filename());
-        Files.createDirectories(target.getParent());
-        store.ensure(ArtifactStore.download(target, pack.url(),
-                pack.sha1() != null ? pack.sha1() : pack.sha512(),
-                pack.size()));
-        MrpackIndex index = ModrinthCatalog.indexOf(target);
-
-        String minecraft = index.dependencies().get("minecraft");
-        if (!minecraftVersion.equals(minecraft)) {
-            throw new IOException("Modpack " + index.name() + " requires Minecraft " + minecraft
-                    + ", requested " + minecraftVersion);
-        }
-        Installation installation = install(minecraft, directory, listener);
-        var loaderDependencies = Stream.of("forge", "neoforge", "fabric-loader", "quilt-loader")
-                .filter(index.dependencies()::containsKey).toList();
-        if (loaderDependencies.size() > 1) {
-            throw new IOException("Modpack " + index.name()
-                    + " declares more than one loader dependency: " + loaderDependencies);
-        }
-        for (String dependency : loaderDependencies) {
-            installation = install(loader(dependency), minecraft,
-                    index.dependencies().get(dependency), directory, listener);
-        }
-        List<Path> files = modrinth.installFiles(index, target, directory, listener, includeOptionalFiles);
-        return new ModpackInstallation(installation, index, files);
-    }
-
-    /**
      * Maps a modpack dependency ID to its loader.
      *
      * @param dependency the modpack dependency ID
@@ -792,12 +269,539 @@ public final class MinecraftLauncher {
     }
 
     /**
+     * Returns the version catalog (latest release and snapshot, all versions).
+     * The catalog is refreshed from the manifest if no cached snapshot exists.
+     *
+     * @return the version catalog
+     * @throws IOException          if the manifest cannot be read or parsed
+     * @throws InterruptedException if the thread is interrupted
+     */
+    public VersionCatalog versions() throws IOException, InterruptedException {
+        return refreshCatalog().catalog();
+    }
+
+    /**
+     * Loads the metadata of a single Minecraft version by its ID.
+     *
+     * @param versionId the version ID
+     * @return the version info
+     * @throws IOException          if the version metadata cannot be read or parsed
+     * @throws InterruptedException if the thread is interrupted
+     */
+    public VersionInfo versionInfo(String versionId) throws IOException, InterruptedException {
+        return installer.info(loadVersion(versionId));
+    }
+
+    /**
+     * Installs the latest Temurin JDK for Java 17 (the default for current
+     * versions).
+     *
+     * @return the JDK home directory
+     * @throws IOException          if no matching JDK is found
+     * @throws InterruptedException if the thread is interrupted
+     */
+    public Path installJdk() throws IOException, InterruptedException {
+        return installJdk(17);
+    }
+
+    /**
+     * Installs the latest Temurin JDK for the given Java major version.
+     *
+     * @param majorVersion the Java major version (e.g. 17)
+     * @return the JDK home directory
+     * @throws IOException          if no matching JDK is found
+     * @throws InterruptedException if the thread is interrupted
+     */
+    public Path installJdk(int majorVersion) throws IOException, InterruptedException {
+        JdkCatalog.JdkAsset asset = jdkCatalog.latest(majorVersion, platform);
+        return jdkInstaller.install(asset);
+    }
+
+    /**
+     * Installs the latest Temurin JDK required by the given version.
+     *
+     * @param versionId the version ID
+     * @return the JDK home directory
+     * @throws IOException          if the version or the matching JDK cannot be resolved
+     * @throws InterruptedException if the thread is interrupted
+     */
+    public Path installJdkFor(String versionId) throws IOException, InterruptedException {
+        Objects.requireNonNull(versionId, "versionId");
+        return installJdk(versionInfo(versionId).javaMajorVersion());
+    }
+
+    /**
+     * Installs a vanilla version into the given game directory.
+     *
+     * @param versionId     the version ID
+     * @param gameDirectory the game directory to install into
+     * @return the resulting installation
+     * @throws IOException          if an installation step fails
+     * @throws InterruptedException if the thread is interrupted
+     */
+    public Installation install(String versionId, Path gameDirectory) throws IOException, InterruptedException {
+        return install(versionId, gameDirectory, progress -> {
+        });
+    }
+
+    /**
+     * Installs a vanilla version into the given game directory, reporting
+     * progress through the listener.
+     *
+     * @param versionId     the version ID
+     * @param gameDirectory the game directory to install into
+     * @param listener      receives progress for each processed file
+     * @return the resulting installation
+     * @throws IOException          if an installation step fails
+     * @throws InterruptedException if the thread is interrupted
+     */
+    public Installation install(String versionId, Path gameDirectory, Consumer<InstallProgress> listener)
+            throws IOException, InterruptedException {
+        return installer.install(loadVersion(versionId), gamePath(gameDirectory), Objects.requireNonNull(listener, "listener"));
+    }
+
+    /**
+     * Lists known loader versions for a Minecraft version.
+     *
+     * @param loader           the loader
+     * @param minecraftVersion the Minecraft version
+     * @return the loader versions
+     * @throws IOException          if the loader versions cannot be fetched
+     * @throws InterruptedException if the thread is interrupted
+     */
+    public List<String> loaderVersions(Loader loader, String minecraftVersion) throws IOException, InterruptedException {
+        return loaders.versions(Objects.requireNonNull(loader, "loader"), minecraftVersion);
+    }
+
+    /**
+     * Installs a loader version (Forge, NeoForge, Fabric, Quilt, or LiteLoader)
+     * into the given game directory. Forge and NeoForge are run in their own
+     * directories under {@code loaders/}; other loaders install a profile that
+     * inherits from the vanilla version.
+     *
+     * @param loader           the loader
+     * @param minecraftVersion the Minecraft version
+     * @param loaderVersion    the loader version
+     * @param gameDirectory    the game directory to install into
+     * @return the resulting installation
+     * @throws IOException          if an installation step fails
+     * @throws InterruptedException if the thread is interrupted
+     */
+    public Installation install(Loader loader, String minecraftVersion, String loaderVersion, Path gameDirectory)
+            throws IOException, InterruptedException {
+        return install(loader, minecraftVersion, loaderVersion, gameDirectory, progress -> {
+        });
+    }
+
+    /**
+     * Installs a loader version into the given game directory, reporting
+     * progress through the listener.
+     *
+     * @param loader           the loader
+     * @param minecraftVersion the Minecraft version
+     * @param loaderVersion    the loader version
+     * @param gameDirectory    the game directory to install into
+     * @param listener         receives progress for each processed file
+     * @return the resulting installation
+     * @throws IOException          if an installation step fails
+     * @throws InterruptedException if the thread is interrupted
+     */
+    public Installation install(Loader loader, String minecraftVersion, String loaderVersion, Path gameDirectory,
+                                Consumer<InstallProgress> listener) throws IOException, InterruptedException {
+        Objects.requireNonNull(loader, "loader");
+        Objects.requireNonNull(listener, "listener");
+        Path directory = gamePath(gameDirectory);
+        String minecraft = LoaderCatalog.segment(minecraftVersion);
+        String version = LoaderCatalog.segment(loaderVersion);
+        Metadata.Client vanilla = loadVersion(minecraft);
+        if (loader == Loader.FORGE || loader == Loader.NEOFORGE) {
+            Path root = cacheDirectory.resolve("loaders").resolve(LoaderCatalog.directoryName(loader))
+                    .resolve(minecraft).resolve(version);
+            Path jar = loaders.installer(loader, minecraft, version);
+            return installGenerated(vanilla, root, directory, listener,
+                    repair -> thirdParty.forge(root, jar, vanilla, repair));
+        }
+        Path libraries = cacheDirectory.resolve("libraries");
+        Metadata.Client profile = loaders.profile(loader, minecraft, version, libraries);
+        return installer.install(LoaderProfiles.merge(vanilla, profile, platform), vanilla, libraries, directory, listener);
+    }
+
+    /**
+     * Lists OptiFine builds.
+     *
+     * @return all versions
+     * @throws IOException          if the OptiFine catalog cannot be fetched
+     * @throws InterruptedException if the thread is interrupted
+     */
+    public List<OptiFineVersion> optiFineVersions() throws IOException, InterruptedException {
+        return optiFine.versions();
+    }
+
+    /**
+     * Lists OptiFine builds for a Minecraft version.
+     *
+     * @param minecraftVersion the Minecraft version
+     * @return the builds for the version
+     * @throws IOException          if the OptiFine catalog cannot be fetched
+     * @throws InterruptedException if the thread is interrupted
+     */
+    public List<OptiFineVersion> optiFineVersions(String minecraftVersion) throws IOException, InterruptedException {
+        return optiFine.versions(minecraftVersion);
+    }
+
+    /**
+     * Installs an OptiFine version into the given game directory.
+     *
+     * @param version       the OptiFine version
+     * @param gameDirectory the game directory to install into
+     * @return the resulting installation
+     * @throws IOException          if an installation step fails
+     * @throws InterruptedException if the thread is interrupted
+     */
+    public Installation installOptiFine(OptiFineVersion version, Path gameDirectory)
+            throws IOException, InterruptedException {
+        return installOptiFine(version, gameDirectory, progress -> {
+        });
+    }
+
+    /**
+     * Installs an OptiFine version into the given game directory,
+     * reporting progress through the listener.
+     *
+     * @param version       the OptiFine version
+     * @param gameDirectory the game directory to install into
+     * @param listener      receives progress for each processed file
+     * @return the resulting installation
+     * @throws IOException          if an installation step fails
+     * @throws InterruptedException if the thread is interrupted
+     */
+    public Installation installOptiFine(OptiFineVersion version, Path gameDirectory, Consumer<InstallProgress> listener)
+            throws IOException, InterruptedException {
+        Objects.requireNonNull(version, "version");
+        Objects.requireNonNull(listener, "listener");
+        Path directory = gamePath(gameDirectory);
+        Metadata.Client vanilla = loadVersion(LoaderCatalog.segment(version.minecraftVersion()));
+        Path jar = optiFine.installer(version);
+        return installOptiFine(vanilla, jar, directory, listener);
+    }
+
+    /**
+     * Lists Modrinth projects of the given category.
+     *
+     * @param category the category
+     * @return the projects
+     * @throws IOException          if the Modrinth search fails
+     * @throws InterruptedException if the thread is interrupted
+     */
+    public List<ModrinthProject> modrinthProjects(String category) throws IOException, InterruptedException {
+        return modrinth.projects(ModrinthCatalog.requireCategory(category));
+    }
+
+    /**
+     * Lists versions of a Modrinth project that support a Minecraft version.
+     *
+     * @param projectSlug      the project slug
+     * @param minecraftVersion the Minecraft version
+     * @return the matching versions
+     * @throws IOException          if the Modrinth versions request fails
+     * @throws InterruptedException if the thread is interrupted
+     */
+    public List<ModrinthVersion> modrinthVersions(String projectSlug, String minecraftVersion)
+            throws IOException, InterruptedException {
+        Objects.requireNonNull(projectSlug, "projectSlug");
+        Objects.requireNonNull(minecraftVersion, "minecraftVersion");
+        return modrinth.versions(projectSlug, minecraftVersion);
+    }
+
+    /**
+     * Installs the release version of a Modrinth project for a Minecraft
+     * version into the game directory.
+     *
+     * @param category         the Modrinth category
+     * @param projectSlug      the project slug
+     * @param minecraftVersion the Minecraft version
+     * @param gameDirectory    the game directory to install into
+     * @return the installed file paths
+     * @throws IOException          if the project has no version for the game version
+     * @throws InterruptedException if the thread is interrupted
+     */
+    public List<Path> installModrinth(String category, String projectSlug, String minecraftVersion,
+                                      Path gameDirectory)
+            throws IOException, InterruptedException {
+        return installModrinth(category, projectSlug, minecraftVersion, gameDirectory, progress -> {
+        });
+    }
+
+    /**
+     * Installs the release version of a Modrinth project into the game
+     * directory, reporting progress through the listener.
+     *
+     * @param category         the Modrinth category
+     * @param projectSlug      the project slug
+     * @param minecraftVersion the Minecraft version
+     * @param gameDirectory    the game directory to install into
+     * @param listener         receives progress for each downloaded file
+     * @return the installed file paths
+     * @throws IOException          if the project has no version for the game version
+     * @throws InterruptedException if the thread is interrupted
+     */
+    public List<Path> installModrinth(String category, String projectSlug, String minecraftVersion,
+                                      Path gameDirectory, Consumer<InstallProgress> listener)
+            throws IOException, InterruptedException {
+        Objects.requireNonNull(listener, "listener");
+        Path directory = gamePath(gameDirectory);
+        String validCategory = ModrinthCatalog.requireCategory(category);
+        List<ModrinthVersion> versions = modrinthVersions(projectSlug, minecraftVersion);
+        if ("modpack".equals(validCategory)) {
+            ModrinthVersion packVersion = mrpackVersion(versions);
+            if (packVersion != null) {
+                return installPack(packVersion, minecraftVersion, directory, listener).files();
+            }
+        }
+        if (versions.isEmpty()) {
+            throw new IOException("No Modrinth version of " + projectSlug
+                    + " supports Minecraft " + minecraftVersion);
+        }
+        ModrinthVersion version = versions.stream()
+                .filter(candidate -> "release".equals(candidate.versionType()))
+                .findFirst()
+                .orElse(versions.get(0));
+        if (version.files().isEmpty()) {
+            throw new IOException("Modrinth version " + version.id() + " of " + projectSlug + " has no files");
+        }
+        return modrinth.install(validCategory, version, directory, listener);
+    }
+
+    /**
+     * Lists CurseForge projects of the given class.
+     *
+     * @param category the class ({@code mod}, {@code modpack}, {@code resourcepack},
+     *                 {@code shader}, {@code world}, or {@code datapack})
+     * @return the projects
+     * @throws IOException          if the search request fails
+     * @throws InterruptedException if the thread is interrupted
+     */
+    public List<CurseForgeProject> curseForgeProjects(String category) throws IOException, InterruptedException {
+        Objects.requireNonNull(category, "category");
+        return curseForge.projects(CurseForgeCatalog.requireCategory(category));
+    }
+
+    /**
+     * Lists files of a CurseForge project that support the given game version.
+     * Files with no declared game versions (e.g. modpack contents) are kept.
+     *
+     * @param category         the class of the project
+     * @param projectSlug      the project slug
+     * @param minecraftVersion the Minecraft version
+     * @return the matching files
+     * @throws IOException          if the project or its files cannot be found
+     * @throws InterruptedException if the thread is interrupted
+     */
+    public List<CurseForgeFile> curseForgeFiles(String category, String projectSlug, String minecraftVersion)
+            throws IOException, InterruptedException {
+        Objects.requireNonNull(category, "category");
+        Objects.requireNonNull(projectSlug, "projectSlug");
+        Objects.requireNonNull(minecraftVersion, "minecraftVersion");
+        return curseForge.files(CurseForgeCatalog.requireCategory(category), projectSlug, minecraftVersion);
+    }
+
+    /**
+     * Installs the files of a CurseForge project for the given game version
+     * into the game directory class folder ({@code mods}, {@code modpacks},
+     * {@code resourcepacks}, {@code shaderpacks}, {@code worlds}, or
+     * {@code datapacks}).
+     *
+     * @param category         the class of the project
+     * @param projectSlug      the project slug
+     * @param minecraftVersion the Minecraft version
+     * @param gameDirectory    the game directory to install into
+     * @return the installed file paths
+     * @throws IOException          if no matching files exist or installation fails
+     * @throws InterruptedException if the thread is interrupted
+     */
+    public List<Path> installCurseForge(String category, String projectSlug, String minecraftVersion,
+                                        Path gameDirectory)
+            throws IOException, InterruptedException {
+        return installCurseForge(category, projectSlug, minecraftVersion, gameDirectory, progress -> {
+        });
+    }
+
+    /**
+     * Installs the files of a CurseForge project into the game directory,
+     * reporting progress through the listener.
+     *
+     * @param category         the class of the project
+     * @param projectSlug      the project slug
+     * @param minecraftVersion the Minecraft version
+     * @param gameDirectory    the game directory to install into
+     * @param listener         receives progress for each downloaded file
+     * @return the installed file paths
+     * @throws IOException          if no matching files exist or installation fails
+     * @throws InterruptedException if the thread is interrupted
+     */
+    public List<Path> installCurseForge(String category, String projectSlug, String minecraftVersion,
+                                        Path gameDirectory, Consumer<InstallProgress> listener)
+            throws IOException, InterruptedException {
+        Objects.requireNonNull(category, "category");
+        Objects.requireNonNull(projectSlug, "projectSlug");
+        Objects.requireNonNull(minecraftVersion, "minecraftVersion");
+        Objects.requireNonNull(listener, "listener");
+        Path directory = gamePath(gameDirectory);
+        List<CurseForgeFile> files = curseForge.files(CurseForgeCatalog.requireCategory(category), projectSlug,
+                minecraftVersion);
+        List<CurseForgeFile> releases = files.stream()
+                .filter(candidate -> "release".equals(candidate.releaseType()))
+                .toList();
+        if (releases.isEmpty()) {
+            throw new IOException("No CurseForge release files of " + projectSlug
+                    + " support Minecraft " + minecraftVersion);
+        }
+        return curseForge.install(CurseForgeCatalog.requireCategory(category), List.of(releases.get(0)),
+                directory, listener);
+    }
+
+    /**
+     * Installs a Modrinth modpack (.mrpack) of the given project for the
+     * given Minecraft version into the game directory: the client and loaders
+     * the pack depends on are installed from the pack index, then the pack
+     * files and overrides are deployed into the same directory. The pack
+     * archive is downloaded to the cache and reused when it already matches.
+     *
+     * @param projectSlug      the modpack project slug
+     * @param minecraftVersion the Minecraft version
+     * @param gameDirectory    the game directory to install into
+     * @return the modpack installation
+     * @throws IOException          if no .mrpack file is found or installation fails
+     * @throws InterruptedException if the thread is interrupted
+     */
+    public ModpackInstallation installModpack(String projectSlug, String minecraftVersion, Path gameDirectory)
+            throws IOException, InterruptedException {
+        return installModpack(projectSlug, minecraftVersion, gameDirectory, progress -> {
+        });
+    }
+
+    /**
+     * Installs a Modrinth modpack (.mrpack) into the game directory,
+     * reporting progress through the listener. Optional pack files are
+     * installed; use {@link #installModpack(String, String, Path, Consumer, boolean)}
+     * to skip them.
+     *
+     * @param projectSlug      the modpack project slug
+     * @param minecraftVersion the Minecraft version
+     * @param gameDirectory    the game directory to install into
+     * @param listener         receives progress updates during installation
+     * @return the modpack installation
+     * @throws IOException          if no .mrpack file is found or installation fails
+     * @throws InterruptedException if the thread is interrupted
+     */
+    public ModpackInstallation installModpack(String projectSlug, String minecraftVersion, Path gameDirectory,
+                                              Consumer<InstallProgress> listener)
+            throws IOException, InterruptedException {
+        return installModpack(projectSlug, minecraftVersion, gameDirectory, listener, true);
+    }
+
+    /**
+     * Installs a Modrinth modpack (.mrpack) into the game directory,
+     * reporting progress through the listener and choosing whether optional
+     * files are installed.
+     *
+     * @param projectSlug          the modpack project slug
+     * @param minecraftVersion     the Minecraft version
+     * @param gameDirectory        the game directory to install into
+     * @param listener             receives progress updates during installation
+     * @param includeOptionalFiles whether files marked optional are installed
+     * @return the modpack installation
+     * @throws IOException          if no .mrpack file is found or installation fails
+     * @throws InterruptedException if the thread is interrupted
+     */
+    public ModpackInstallation installModpack(String projectSlug, String minecraftVersion, Path gameDirectory,
+                                              Consumer<InstallProgress> listener, boolean includeOptionalFiles)
+            throws IOException, InterruptedException {
+        Objects.requireNonNull(projectSlug, "projectSlug");
+        Objects.requireNonNull(minecraftVersion, "minecraftVersion");
+        Objects.requireNonNull(listener, "listener");
+        Path directory = gamePath(gameDirectory);
+        List<ModrinthVersion> versions = modrinthVersions(projectSlug, minecraftVersion);
+        ModrinthVersion packVersion = mrpackVersion(versions);
+        if (packVersion == null) {
+            throw new IOException("No .mrpack file of " + projectSlug
+                    + " supports Minecraft " + minecraftVersion);
+        }
+        return installPack(packVersion, minecraftVersion, directory, listener, includeOptionalFiles);
+    }
+
+    /**
+     * Installs a released modpack version into the game directory.
+     *
+     * @param packVersion      the version holding the .mrpack file
+     * @param minecraftVersion the requested Minecraft version
+     * @param directory        the normalized game directory
+     * @param listener         receives progress updates during installation
+     * @return the modpack installation
+     * @throws IOException          if pack download, validation, or installation fails
+     * @throws InterruptedException if the thread is interrupted
+     */
+    private ModpackInstallation installPack(ModrinthVersion packVersion,
+                                            String minecraftVersion, Path directory,
+                                            Consumer<InstallProgress> listener)
+            throws IOException, InterruptedException {
+        return installPack(packVersion, minecraftVersion, directory, listener, true);
+    }
+
+    /**
+     * Installs a released modpack version into the game directory.
+     *
+     * @param packVersion          the version holding the .mrpack file
+     * @param minecraftVersion     the requested Minecraft version
+     * @param directory            the normalized game directory
+     * @param listener             receives progress updates during installation
+     * @param includeOptionalFiles whether files marked optional are installed
+     * @return the modpack installation
+     * @throws IOException          if pack download, validation, or installation fails
+     * @throws InterruptedException if the thread is interrupted
+     */
+    private ModpackInstallation installPack(ModrinthVersion packVersion,
+                                            String minecraftVersion, Path directory,
+                                            Consumer<InstallProgress> listener, boolean includeOptionalFiles)
+            throws IOException, InterruptedException {
+        ModrinthFile pack = packVersion.files().stream().filter(MinecraftLauncher::isMrpack)
+                .reduce((first, second) -> second.primary() ? second : first).orElseThrow();
+        ModrinthCatalog.requireDownloadHost(pack.url());
+        Path target = ArtifactStore.resolve(
+                ArtifactStore.resolve(cacheDirectory.resolve("modpacks"), packVersion.id()), pack.filename());
+        Files.createDirectories(target.getParent());
+        store.ensure(ArtifactStore.download(target, pack.url(),
+                pack.sha1() != null ? pack.sha1() : pack.sha512(),
+                pack.size()));
+        MrpackIndex index = ModrinthCatalog.indexOf(target);
+
+        String minecraft = index.dependencies().get("minecraft");
+        if (!minecraftVersion.equals(minecraft)) {
+            throw new IOException("Modpack " + index.name() + " requires Minecraft " + minecraft
+                    + ", requested " + minecraftVersion);
+        }
+        Installation installation = install(minecraft, directory, listener);
+        var loaderDependencies = Stream.of("forge", "neoforge", "fabric-loader", "quilt-loader")
+                .filter(index.dependencies()::containsKey).toList();
+        if (loaderDependencies.size() > 1) {
+            throw new IOException("Modpack " + index.name()
+                    + " declares more than one loader dependency: " + loaderDependencies);
+        }
+        for (String dependency : loaderDependencies) {
+            installation = install(loader(dependency), minecraft,
+                    index.dependencies().get(dependency), directory, listener);
+        }
+        List<Path> files = modrinth.installFiles(index, target, directory, listener, includeOptionalFiles);
+        return new ModpackInstallation(installation, index, files);
+    }
+
+    /**
      * Logs in with Microsoft and saves the account under accounts/microsoft.
      *
      * @param clientId the OAuth2 client ID of the application
      * @param listener receives progress updates during login
      * @return the logged-in account
-     * @throws IOException if the login or save fails
+     * @throws IOException          if the login or save fails
      * @throws InterruptedException if the thread is interrupted
      */
     public MicrosoftAccount loginMicrosoft(String clientId, Consumer<MicrosoftLoginProgress> listener)
@@ -812,11 +816,11 @@ public final class MinecraftLauncher {
      * Logs in with Microsoft and saves the account under the given
      * directory.
      *
-     * @param clientId the OAuth2 client ID of the application
+     * @param clientId         the OAuth2 client ID of the application
      * @param accountDirectory the directory to save the account under
-     * @param listener receives progress updates during login
+     * @param listener         receives progress updates during login
      * @return the logged-in account
-     * @throws IOException if the login or save fails
+     * @throws IOException          if the login or save fails
      * @throws InterruptedException if the thread is interrupted
      */
     public MicrosoftAccount loginMicrosoft(String clientId, Path accountDirectory,
@@ -835,10 +839,10 @@ public final class MinecraftLauncher {
      * Installs an OptiFine version given by an installer jar.
      *
      * @param minecraftVersion the Minecraft version
-     * @param installerJar the OptiFine installer jar path
-     * @param gameDirectory the game directory to install into
+     * @param installerJar     the OptiFine installer jar path
+     * @param gameDirectory    the game directory to install into
      * @return the resulting installation
-     * @throws IOException if an installation step fails
+     * @throws IOException          if an installation step fails
      * @throws InterruptedException if the thread is interrupted
      */
     public Installation installOptiFine(String minecraftVersion, Path installerJar, Path gameDirectory)
@@ -852,11 +856,11 @@ public final class MinecraftLauncher {
      * progress through the listener.
      *
      * @param minecraftVersion the Minecraft version
-     * @param installerJar the OptiFine installer jar path
-     * @param gameDirectory the game directory to install into
-     * @param listener receives progress for each processed file
+     * @param installerJar     the OptiFine installer jar path
+     * @param gameDirectory    the game directory to install into
+     * @param listener         receives progress for each processed file
      * @return the resulting installation
-     * @throws IOException if an installation step fails
+     * @throws IOException          if an installation step fails
      * @throws InterruptedException if the thread is interrupted
      */
     public Installation installOptiFine(String minecraftVersion, Path installerJar, Path gameDirectory,
@@ -874,12 +878,12 @@ public final class MinecraftLauncher {
      * vanilla metadata. The installer runs in its own directory under
      * {@code loaders/optifine}.
      *
-     * @param vanilla the vanilla metadata of the Minecraft version
-     * @param jar the OptiFine installer jar
+     * @param vanilla   the vanilla metadata of the Minecraft version
+     * @param jar       the OptiFine installer jar
      * @param directory the game directory to install into
-     * @param listener receives progress for each processed file
+     * @param listener  receives progress for each processed file
      * @return the resulting installation
-     * @throws IOException if an installation step fails
+     * @throws IOException          if an installation step fails
      * @throws InterruptedException if the thread is interrupted
      */
     private Installation installOptiFine(Metadata.Client vanilla, Path jar, Path directory,
@@ -895,13 +899,13 @@ public final class MinecraftLauncher {
      * comes from running a third-party installer. If the first profile is
      * missing, the installer is re-run in repair mode.
      *
-     * @param vanilla the vanilla metadata of the Minecraft version
-     * @param root the installer root
+     * @param vanilla       the vanilla metadata of the Minecraft version
+     * @param root          the installer root
      * @param gameDirectory the game directory to install into
-     * @param listener receives progress for each processed file
-     * @param builder produces the installer profile (optionally in repair mode)
+     * @param listener      receives progress for each processed file
+     * @param builder       produces the installer profile (optionally in repair mode)
      * @return the resulting installation
-     * @throws IOException if an installation step fails
+     * @throws IOException          if an installation step fails
      * @throws InterruptedException if the thread is interrupted
      */
     private Installation installGenerated(Metadata.Client vanilla, Path root, Path gameDirectory,
@@ -925,7 +929,7 @@ public final class MinecraftLauncher {
      *
      * @param id the version ID
      * @return the version metadata
-     * @throws IOException if the version is unknown or the metadata is invalid
+     * @throws IOException          if the version is unknown or the metadata is invalid
      * @throws InterruptedException if the thread is interrupted
      */
     private Metadata.Client loadVersion(String id) throws IOException, InterruptedException {
@@ -956,7 +960,7 @@ public final class MinecraftLauncher {
      * directory.
      *
      * @return the current catalog snapshot
-     * @throws IOException if the manifest cannot be read from anywhere
+     * @throws IOException          if the manifest cannot be read from anywhere
      * @throws InterruptedException if the thread is interrupted
      */
     private synchronized CatalogSnapshot refreshCatalog() throws IOException, InterruptedException {
@@ -989,7 +993,7 @@ public final class MinecraftLauncher {
          * @param clientId the OAuth2 client ID
          * @param listener receives progress updates
          * @return the logged-in account
-         * @throws IOException if the login fails
+         * @throws IOException          if the login fails
          * @throws InterruptedException if the thread is interrupted
          */
         MicrosoftAccount login(String clientId, Consumer<MicrosoftLoginProgress> listener)
@@ -1008,7 +1012,7 @@ public final class MinecraftLauncher {
          *
          * @param repair true to re-run the installer even if already installed
          * @return the profile metadata
-         * @throws IOException if the profile cannot be built
+         * @throws IOException          if the profile cannot be built
          * @throws InterruptedException if the thread is interrupted
          */
         Metadata.Client prepare(boolean repair) throws IOException, InterruptedException;

@@ -24,6 +24,48 @@ class ThirdPartyInstallerTest {
     @TempDir
     Path temp;
 
+    private static Path executableJar(Path path, Map<String, byte[]> entries, String mainClass) throws IOException {
+        Manifest manifest = new Manifest();
+        manifest.getMainAttributes().put(Attributes.Name.MANIFEST_VERSION, "1.0");
+        if (mainClass != null) manifest.getMainAttributes().put(Attributes.Name.MAIN_CLASS, mainClass);
+        try (var output = new JarOutputStream(Files.newOutputStream(path), manifest)) {
+            for (var entry : entries.entrySet()) {
+                output.putNextEntry(new JarEntry(entry.getKey()));
+                output.write(entry.getValue());
+                output.closeEntry();
+            }
+        }
+        return path;
+    }
+
+    private static String sha1(byte[] bytes) throws IOException {
+        try {
+            return java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-1").digest(bytes));
+        } catch (java.security.NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    private static String clientJson(String id, String parent) {
+        return "{\"id\":\"" + id + "\",\"type\":\"release\",\"mainClass\":\"Main\",\"inheritsFrom\":\"" + parent + "\",\"libraries\":[{\"name\":\"net.minecraftforge:forge:1.20.1-47.0.0:universal\"}]}";
+    }
+
+    private static Path zip(Path destination, Map<String, String> entries) throws IOException {
+        try (var output = new JarOutputStream(Files.newOutputStream(destination))) {
+            for (var entry : entries.entrySet()) {
+                if (entry.getValue() == null) continue;
+                output.putNextEntry(new JarEntry(entry.getKey()));
+                output.write(entry.getValue().getBytes(StandardCharsets.UTF_8));
+                output.closeEntry();
+            }
+        }
+        return destination;
+    }
+
+    private static Path writeJar(Path destination, Map<String, String> entries) throws IOException {
+        return zip(destination, entries);
+    }
+
     @Test
     void localJarAcceptsNormalizedJarPath() throws Exception {
         Path jar = writeJar(temp.resolve("install.jar"), Map.of("payload", "x"));
@@ -272,10 +314,10 @@ class ThirdPartyInstallerTest {
             Path classes = compileFixture("SleepingInstaller.java", "SleepingInstaller.java");
             Path jar = executableJar(temp.resolve("slow-installer.jar"),
                     Map.of("fixtures/SleepingInstaller.class",
-                                    Files.readAllBytes(classes.resolve("fixtures/SleepingInstaller.class")),
+                            Files.readAllBytes(classes.resolve("fixtures/SleepingInstaller.class")),
                             "install_profile.json",
-                                    "{\"minecraft\":\"1.20.1\",\"version\":\"1.20.1-forge-47.0.0\"}"
-                                            .getBytes(StandardCharsets.UTF_8)),
+                            "{\"minecraft\":\"1.20.1\",\"version\":\"1.20.1-forge-47.0.0\"}"
+                                    .getBytes(StandardCharsets.UTF_8)),
                     "fixtures.SleepingInstaller");
             IOException thrown = assertThrows(IOException.class,
                     () -> installer().forge(root, jar, vanilla, false));
@@ -310,9 +352,9 @@ class ThirdPartyInstallerTest {
         Path classes = compileFixture("ForgeInstallerFixture.java", "ForgeInstallerFixture.java");
         return executableJar(temp.resolve("forge-executable.jar"),
                 Map.of("fixtures/ForgeInstallerFixture.class",
-                                Files.readAllBytes(classes.resolve("fixtures/ForgeInstallerFixture.class")),
+                        Files.readAllBytes(classes.resolve("fixtures/ForgeInstallerFixture.class")),
                         "install_profile.json",
-                                "{\"minecraft\":\"1.20.1\",\"version\":\"1.20.1-forge-47.0.0\"}".getBytes(StandardCharsets.UTF_8)),
+                        "{\"minecraft\":\"1.20.1\",\"version\":\"1.20.1-forge-47.0.0\"}".getBytes(StandardCharsets.UTF_8)),
                 "fixtures.ForgeInstallerFixture");
     }
 
@@ -357,20 +399,6 @@ class ThirdPartyInstallerTest {
         return output;
     }
 
-    private static Path executableJar(Path path, Map<String, byte[]> entries, String mainClass) throws IOException {
-        Manifest manifest = new Manifest();
-        manifest.getMainAttributes().put(Attributes.Name.MANIFEST_VERSION, "1.0");
-        if (mainClass != null) manifest.getMainAttributes().put(Attributes.Name.MAIN_CLASS, mainClass);
-        try (var output = new JarOutputStream(Files.newOutputStream(path), manifest)) {
-            for (var entry : entries.entrySet()) {
-                output.putNextEntry(new JarEntry(entry.getKey()));
-                output.write(entry.getValue());
-                output.closeEntry();
-            }
-        }
-        return path;
-    }
-
     private Metadata.Client vanilla(String id) throws IOException {
         Path versionDir = temp.resolve("cache/versions").resolve(id);
         Files.createDirectories(versionDir);
@@ -380,33 +408,5 @@ class ThirdPartyInstallerTest {
         return new Metadata.Client(id, "release", "Main",
                 Map.of("client", new Metadata.FileEntry("http://127.0.0.1/client.jar", null, sha1(jar), (long) jar.length, null)),
                 null, java.util.List.of(), null, null, null, null, null);
-    }
-
-    private static String sha1(byte[] bytes) throws IOException {
-        try {
-            return java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-1").digest(bytes));
-        } catch (java.security.NoSuchAlgorithmException e) {
-            throw new IllegalStateException(e);
-        }
-    }
-
-    private static String clientJson(String id, String parent) {
-        return "{\"id\":\"" + id + "\",\"type\":\"release\",\"mainClass\":\"Main\",\"inheritsFrom\":\"" + parent + "\",\"libraries\":[{\"name\":\"net.minecraftforge:forge:1.20.1-47.0.0:universal\"}]}";
-    }
-
-    private static Path zip(Path destination, Map<String, String> entries) throws IOException {
-        try (var output = new JarOutputStream(Files.newOutputStream(destination))) {
-            for (var entry : entries.entrySet()) {
-                if (entry.getValue() == null) continue;
-                output.putNextEntry(new JarEntry(entry.getKey()));
-                output.write(entry.getValue().getBytes(StandardCharsets.UTF_8));
-                output.closeEntry();
-            }
-        }
-        return destination;
-    }
-
-    private static Path writeJar(Path destination, Map<String, String> entries) throws IOException {
-        return zip(destination, entries);
     }
 }

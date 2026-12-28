@@ -26,9 +26,13 @@ import static io.github.kotykua.litemc.Metadata.required;
  * profile JSONs, then reads back the produced profiles.
  */
 final class ThirdPartyInstaller {
-    /** Guards against concurrent third-party installations in the same root. */
+    /**
+     * Guards against concurrent third-party installations in the same root.
+     */
     static final ReentrantLock LOCAL_INSTALL_LOCK = new ReentrantLock();
-    /** Timeout for third-party installer processes. */
+    /**
+     * Timeout for third-party installer processes.
+     */
     static volatile long INSTALLER_TIMEOUT_MILLIS = TimeUnit.MINUTES.toMillis(10);
 
     /**
@@ -43,7 +47,7 @@ final class ThirdPartyInstaller {
     /**
      * Creates an installer wrapper.
      *
-     * @param store the artifact store used for client jar downloads
+     * @param store     the artifact store used for client jar downloads
      * @param installer the installer used to seed the vanilla client jar
      */
     ThirdPartyInstaller(ArtifactStore store, Installer installer) {
@@ -69,7 +73,7 @@ final class ThirdPartyInstaller {
     /**
      * Returns the path of a version profile JSON inside an installer root.
      *
-     * @param root the installer root
+     * @param root    the installer root
      * @param version the version ID
      * @return the profile path
      * @throws IOException if the path is invalid
@@ -81,7 +85,7 @@ final class ThirdPartyInstaller {
     /**
      * Verifies that an installer profile targets the expected vanilla version.
      *
-     * @param vanilla the expected vanilla metadata
+     * @param vanilla  the expected vanilla metadata
      * @param expected the version the installer reports itself as targeting
      * @throws IOException if the versions mismatch
      */
@@ -110,7 +114,7 @@ final class ThirdPartyInstaller {
      * Reads a string field from a JSON object.
      *
      * @param object the object
-     * @param name the field name
+     * @param name   the field name
      * @return the string value
      * @throws IOException if the field is missing or not a string
      */
@@ -149,9 +153,9 @@ final class ThirdPartyInstaller {
      * Runs an installer process in the given root, logging output to
      * installer.log in that root, and waiting up to the installer timeout.
      *
-     * @param root the installer root
+     * @param root    the installer root
      * @param command the command to run
-     * @throws IOException if the process fails, times out, or exits non-zero
+     * @throws IOException          if the process fails, times out, or exits non-zero
      * @throws InterruptedException if the thread is interrupted
      */
     private static void run(Path root, List<String> command) throws IOException, InterruptedException {
@@ -183,12 +187,12 @@ final class ThirdPartyInstaller {
      * directory is reused when it already contains a finished profile,
      * otherwise the client jar is seeded and the installer jar is run.
      *
-     * @param root the installer root
-     * @param jar the Forge installer jar
+     * @param root    the installer root
+     * @param jar     the Forge installer jar
      * @param vanilla the vanilla metadata being installed
-     * @param repair whether to re-run even if already installed
+     * @param repair  whether to re-run even if already installed
      * @return the Forge profile metadata
-     * @throws IOException if the installation fails
+     * @throws IOException          if the installation fails
      * @throws InterruptedException if the thread is interrupted
      */
     Metadata.Client forge(Path root, Path jar, Metadata.Client vanilla, boolean repair)
@@ -230,7 +234,7 @@ final class ThirdPartyInstaller {
      * Handles old-style Forge installers that bundle their own jar and
      * install profile inside the installer archive.
      *
-     * @param root the installer root
+     * @param root    the installer root
      * @param archive the installer archive
      * @param install the parsed install JSON object
      * @param version the parsed version JSON object
@@ -278,12 +282,12 @@ final class ThirdPartyInstaller {
      * jar is seeded and the OptiFine main class is run with the installer
      * jar on the classpath.
      *
-     * @param root the installer root
-     * @param jar the OptiFine installer jar
+     * @param root    the installer root
+     * @param jar     the OptiFine installer jar
      * @param vanilla the vanilla metadata being installed
-     * @param repair whether to re-run even if already installed
+     * @param repair  whether to re-run even if already installed
      * @return the OptiFine profile metadata
-     * @throws IOException if the installation fails
+     * @throws IOException          if the installation fails
      * @throws InterruptedException if the thread is interrupted
      */
     Metadata.Client optiFine(Path root, Path jar, Metadata.Client vanilla, boolean repair)
@@ -330,9 +334,9 @@ final class ThirdPartyInstaller {
      * Seeds an installer root with the vanilla client jar and version JSON
      * required before running a third-party installer.
      *
-     * @param root the installer root
+     * @param root    the installer root
      * @param vanilla the vanilla metadata
-     * @throws IOException if the client jar cannot be downloaded or copied
+     * @throws IOException          if the client jar cannot be downloaded or copied
      * @throws InterruptedException if the thread is interrupted
      */
     private void seed(Path root, Metadata.Client vanilla) throws IOException, InterruptedException {

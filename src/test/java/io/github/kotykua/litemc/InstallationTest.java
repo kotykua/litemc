@@ -17,6 +17,22 @@ class InstallationTest {
     @TempDir
     Path temp;
 
+    private static Metadata.Client legacyClient(String minecraftArguments) throws IOException {
+        return Metadata.parse("""
+                {"id":"v","type":"release","mainClass":"Main",
+                 "assetIndex":{"id":"idx","url":"https://example.invalid/i","sha1":"0000000000000000000000000000000000000000","size":1},
+                 "minecraftArguments":%s}
+                """.formatted(new com.google.gson.JsonPrimitive(minecraftArguments)), Metadata.Client.class, "test");
+    }
+
+    private static Metadata.Client modernClient(String gameArgumentsJson) throws IOException {
+        return Metadata.parse("""
+                {"id":"v","type":"release","mainClass":"Main",
+                 "assetIndex":{"id":"idx","url":"https://example.invalid/i","sha1":"0000000000000000000000000000000000000000","size":1},
+                 "arguments":{"jvm":["-cp","${classpath}"],"game":%s}}
+                """.formatted(gameArgumentsJson), Metadata.Client.class, "test");
+    }
+
     private Path fakeJava(String name) throws IOException {
         Path script = temp.resolve(name);
         Path argsFile = temp.resolve(name + ".args");
@@ -45,22 +61,6 @@ class InstallationTest {
         var layout = new Installation.Layout(game, libraries, assets, assets, temp.resolve("natives"),
                 loggingFile, List.of(libraries.resolve("game.jar")), natives);
         return new Installation(new VersionInfo(client.id(), client.type(), 17), client, new Platform("linux", "6", "amd64"), layout);
-    }
-
-    private static Metadata.Client legacyClient(String minecraftArguments) throws IOException {
-        return Metadata.parse("""
-                {"id":"v","type":"release","mainClass":"Main",
-                 "assetIndex":{"id":"idx","url":"https://example.invalid/i","sha1":"0000000000000000000000000000000000000000","size":1},
-                 "minecraftArguments":%s}
-                """.formatted(new com.google.gson.JsonPrimitive(minecraftArguments)), Metadata.Client.class, "test");
-    }
-
-    private static Metadata.Client modernClient(String gameArgumentsJson) throws IOException {
-        return Metadata.parse("""
-                {"id":"v","type":"release","mainClass":"Main",
-                 "assetIndex":{"id":"idx","url":"https://example.invalid/i","sha1":"0000000000000000000000000000000000000000","size":1},
-                 "arguments":{"jvm":["-cp","${classpath}"],"game":%s}}
-                """.formatted(gameArgumentsJson), Metadata.Client.class, "test");
     }
 
     @Test

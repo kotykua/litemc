@@ -18,13 +18,21 @@ import java.util.function.Consumer;
  * ever sent to api.curseforge.com; file downloads never carry it.
  */
 final class CurseForgeCatalog {
-    /** The CurseForge API v1 endpoint. */
+    /**
+     * The CurseForge API v1 endpoint.
+     */
     static final URI API = URI.create("https://api.curseforge.com/v1/");
-    /** The CurseForge game ID of Minecraft: Java Edition. */
+    /**
+     * The CurseForge game ID of Minecraft: Java Edition.
+     */
     static final int GAME_ID = 432;
-    /** Supported CurseForge project classes. */
+    /**
+     * Supported CurseForge project classes.
+     */
     static final Set<String> CLASSES = Set.of("mod", "modpack", "resourcepack", "shader", "world", "datapack");
-    /** CurseForge class IDs of the supported classes. */
+    /**
+     * CurseForge class IDs of the supported classes.
+     */
     static final Map<String, Integer> CLASS_IDS = Map.of(
             "mod", 6,
             "modpack", 4471,
@@ -32,12 +40,16 @@ final class CurseForgeCatalog {
             "shader", 6552,
             "world", 17,
             "datapack", 6945);
-    /** Hosts CurseForge file downloads may come from. Loopback hosts are allowed as well. */
+    /**
+     * Hosts CurseForge file downloads may come from. Loopback hosts are allowed as well.
+     */
     static final Set<String> DOWNLOAD_HOSTS = Set.of(
             "cdn.modrinth.com", "github.com", "raw.githubusercontent.com", "gitlab.com",
             "media.forgecdn.net", "mediafilez.forgecdn.net", "edge.forgecdn.net",
             "curseforge.com", "www.curseforge.com");
-    /** How many results a single search or files page returns. */
+    /**
+     * How many results a single search or files page returns.
+     */
     private static final int PAGE_SIZE = 50;
 
     /**
@@ -56,9 +68,9 @@ final class CurseForgeCatalog {
     /**
      * Creates a catalog that talks to a CurseForge API endpoint.
      *
-     * @param store the artifact store used for HTTP requests
+     * @param store       the artifact store used for HTTP requests
      * @param apiEndpoint the API endpoint
-     * @param apiKey the CurseForge API key
+     * @param apiKey      the CurseForge API key
      */
     CurseForgeCatalog(ArtifactStore store, URI apiEndpoint, String apiKey) {
         this.store = Objects.requireNonNull(store, "store");
@@ -98,153 +110,13 @@ final class CurseForgeCatalog {
     }
 
     /**
-     * Lists CurseForge projects of the given class.
-     *
-     * @param category the class
-     * @return the projects
-     * @throws IOException if the search request fails
-     * @throws InterruptedException if the thread is interrupted
-     */
-    List<CurseForgeProject> projects(String category) throws IOException, InterruptedException {
-        requireCategory(category);
-        List<ModJson> mods = searchAll(CLASS_IDS.get(category), null);
-        var projects = new ArrayList<CurseForgeProject>(mods.size());
-        for (ModJson mod : mods) {
-            if (mod == null || mod.name() == null || mod.slug() == null) {
-                throw new IOException("Invalid CurseForge project entry");
-            }
-            projects.add(new CurseForgeProject(String.valueOf(mod.id()), mod.name(), mod.slug(),
-                    mod.gameId(), mod.classId()));
-        }
-        return List.copyOf(projects);
-    }
-
-    /**
-     * Lists files of a CurseForge project that support the given game version.
-     * Files with no declared game versions (e.g. modpack contents) are kept.
-     * Server packs and unavailable files are skipped.
-     *
-     * @param category the class of the project
-     * @param projectSlug the project slug
-     * @param minecraftVersion the Minecraft version
-     * @return the matching files
-     * @throws IOException if the files request fails or the project is unknown
-     * @throws InterruptedException if the thread is interrupted
-     */
-    List<CurseForgeFile> files(String category, String projectSlug, String minecraftVersion)
-            throws IOException, InterruptedException {
-        requireCategory(category);
-        Objects.requireNonNull(projectSlug, "projectSlug");
-        Objects.requireNonNull(minecraftVersion, "minecraftVersion");
-        ModJson mod = projectBySlug(category, projectSlug);
-        List<FileJson> entries = filesAll(mod.id());
-        var files = new ArrayList<CurseForgeFile>(entries.size());
-        for (FileJson entry : entries) {
-            if (entry == null || entry.fileName() == null) {
-                throw new IOException("Invalid CurseForge file entry");
-            }
-            List<String> gameVersions = entry.gameVersions() == null ? List.of() : entry.gameVersions();
-            if (!gameVersions.isEmpty() && !gameVersions.contains(minecraftVersion)) {
-                continue;
-            }
-            if (!entry.isAvailable() || entry.isServerPack()) {
-                continue;
-            }
-            String[] fileChecksums = checksums(entry.hashes());
-            files.add(new CurseForgeFile(entry.id(), entry.modId(), entry.fileName(),
-                    releaseType(entry.releaseType()), gameVersions, true, false,
-                    entry.downloadUrl(), fileChecksums[0], fileChecksums[1], entry.fileLength()));
-        }
-        return List.copyOf(files);
-    }
-
-    /**
-     * Resolves the download URL of a file: its direct URL when known,
-     * otherwise the temporary download URL from the CurseForge API.
-     *
-     * @param file the file
-     * @return the download URL
-     * @throws IOException if the download URL cannot be resolved
-     * @throws InterruptedException if the thread is interrupted
-     */
-    String downloadUrl(CurseForgeFile file) throws IOException, InterruptedException {
-        Objects.requireNonNull(file, "file");
-        String url = file.downloadUrl();
-        if (url != null) {
-            return url;
-        }
-        URI endpoint = URI.create(apiEndpoint + "mods/" + file.modId() + "/files/" + file.id()
-                + "/download-url");
-        String json = store.readText(endpoint, headers());
-        DownloadUrl response = Metadata.parse(json, DownloadUrl.class, endpoint.toString());
-        return Metadata.required(response.data(), "download URL");
-    }
-
-    /**
-     * Installs the release files of a CurseForge project for the given game
-     * version into the game directory class folder ({@code mods}, {@code modpacks},
-     * {@code resourcepacks}, {@code shaderpacks}, {@code worlds}, or
-     * {@code datapacks}), verifying checksums and reporting progress.
-     *
-     * @param category the class of the project
-     * @param files the release files to install
-     * @param gameDirectory the game directory
-     * @param listener notified with progress for each installed file
-     * @return the installed file paths
-     * @throws IOException if a download or verification fails
-     * @throws InterruptedException if the thread is interrupted
-     */
-    List<Path> install(String category, List<CurseForgeFile> files, Path gameDirectory,
-                       Consumer<InstallProgress> listener) throws IOException, InterruptedException {
-        Objects.requireNonNull(listener, "listener");
-        Path contentRoot = ArtifactStore.resolve(gameDirectory, contentDirectory(category));
-        int total = files.size();
-        var targets = new ArrayList<Path>(total);
-        for (int i = 1; i <= total; i++) {
-            CurseForgeFile file = files.get(i - 1);
-            ArtifactStore.requirePath(file.fileName());
-            Path target = ArtifactStore.resolve(contentRoot, file.fileName());
-            String url = downloadUrl(file);
-            ModrinthCatalog.requireDownloadHost(url, DOWNLOAD_HOSTS);
-            ArtifactStore.Download download = download(target, url, file);
-            boolean downloaded = store.ensure(download);
-            targets.add(target);
-            listener.accept(new InstallProgress(i, total, target, downloaded));
-        }
-        return List.copyOf(targets);
-    }
-
-    /**
-     * Resolves a project slug to its ID through the search API, checking that
-     * the found project really belongs to the requested class.
-     *
-     * @param category the class of the project
-     * @param projectSlug the project slug
-     * @return the project metadata
-     * @throws IOException if the project cannot be found
-     * @throws InterruptedException if the thread is interrupted
-     */
-    private ModJson projectBySlug(String category, String projectSlug)
-            throws IOException, InterruptedException {
-        List<ModJson> mods = searchAll(CLASS_IDS.get(category), projectSlug);
-        if (mods.isEmpty()) {
-            throw new IOException("No CurseForge " + category + " with slug: " + projectSlug);
-        }
-        ModJson mod = mods.get(0);
-        if (mod.classId() != CLASS_IDS.get(category)) {
-            throw new IOException("CurseForge slug " + projectSlug + " is not a " + category);
-        }
-        return mod;
-    }
-
-    /**
      * Builds a {@link ArtifactStore.Download} for a file: SHA-1 when the API
      * provides it, MD5 when only MD5 is available, or checksum-less when the
      * file has no hashes at all. The CurseForge API never provides SHA-512.
      *
      * @param target where the file is stored
-     * @param url the download URL
-     * @param file the file to download
+     * @param url    the download URL
+     * @param file   the file to download
      * @return the download description
      * @throws IOException if the URL or checksum is invalid
      */
@@ -301,12 +173,152 @@ final class CurseForgeCatalog {
     }
 
     /**
+     * Lists CurseForge projects of the given class.
+     *
+     * @param category the class
+     * @return the projects
+     * @throws IOException          if the search request fails
+     * @throws InterruptedException if the thread is interrupted
+     */
+    List<CurseForgeProject> projects(String category) throws IOException, InterruptedException {
+        requireCategory(category);
+        List<ModJson> mods = searchAll(CLASS_IDS.get(category), null);
+        var projects = new ArrayList<CurseForgeProject>(mods.size());
+        for (ModJson mod : mods) {
+            if (mod == null || mod.name() == null || mod.slug() == null) {
+                throw new IOException("Invalid CurseForge project entry");
+            }
+            projects.add(new CurseForgeProject(String.valueOf(mod.id()), mod.name(), mod.slug(),
+                    mod.gameId(), mod.classId()));
+        }
+        return List.copyOf(projects);
+    }
+
+    /**
+     * Lists files of a CurseForge project that support the given game version.
+     * Files with no declared game versions (e.g. modpack contents) are kept.
+     * Server packs and unavailable files are skipped.
+     *
+     * @param category         the class of the project
+     * @param projectSlug      the project slug
+     * @param minecraftVersion the Minecraft version
+     * @return the matching files
+     * @throws IOException          if the files request fails or the project is unknown
+     * @throws InterruptedException if the thread is interrupted
+     */
+    List<CurseForgeFile> files(String category, String projectSlug, String minecraftVersion)
+            throws IOException, InterruptedException {
+        requireCategory(category);
+        Objects.requireNonNull(projectSlug, "projectSlug");
+        Objects.requireNonNull(minecraftVersion, "minecraftVersion");
+        ModJson mod = projectBySlug(category, projectSlug);
+        List<FileJson> entries = filesAll(mod.id());
+        var files = new ArrayList<CurseForgeFile>(entries.size());
+        for (FileJson entry : entries) {
+            if (entry == null || entry.fileName() == null) {
+                throw new IOException("Invalid CurseForge file entry");
+            }
+            List<String> gameVersions = entry.gameVersions() == null ? List.of() : entry.gameVersions();
+            if (!gameVersions.isEmpty() && !gameVersions.contains(minecraftVersion)) {
+                continue;
+            }
+            if (!entry.isAvailable() || entry.isServerPack()) {
+                continue;
+            }
+            String[] fileChecksums = checksums(entry.hashes());
+            files.add(new CurseForgeFile(entry.id(), entry.modId(), entry.fileName(),
+                    releaseType(entry.releaseType()), gameVersions, true, false,
+                    entry.downloadUrl(), fileChecksums[0], fileChecksums[1], entry.fileLength()));
+        }
+        return List.copyOf(files);
+    }
+
+    /**
+     * Resolves the download URL of a file: its direct URL when known,
+     * otherwise the temporary download URL from the CurseForge API.
+     *
+     * @param file the file
+     * @return the download URL
+     * @throws IOException          if the download URL cannot be resolved
+     * @throws InterruptedException if the thread is interrupted
+     */
+    String downloadUrl(CurseForgeFile file) throws IOException, InterruptedException {
+        Objects.requireNonNull(file, "file");
+        String url = file.downloadUrl();
+        if (url != null) {
+            return url;
+        }
+        URI endpoint = URI.create(apiEndpoint + "mods/" + file.modId() + "/files/" + file.id()
+                + "/download-url");
+        String json = store.readText(endpoint, headers());
+        DownloadUrl response = Metadata.parse(json, DownloadUrl.class, endpoint.toString());
+        return Metadata.required(response.data(), "download URL");
+    }
+
+    /**
+     * Installs the release files of a CurseForge project for the given game
+     * version into the game directory class folder ({@code mods}, {@code modpacks},
+     * {@code resourcepacks}, {@code shaderpacks}, {@code worlds}, or
+     * {@code datapacks}), verifying checksums and reporting progress.
+     *
+     * @param category      the class of the project
+     * @param files         the release files to install
+     * @param gameDirectory the game directory
+     * @param listener      notified with progress for each installed file
+     * @return the installed file paths
+     * @throws IOException          if a download or verification fails
+     * @throws InterruptedException if the thread is interrupted
+     */
+    List<Path> install(String category, List<CurseForgeFile> files, Path gameDirectory,
+                       Consumer<InstallProgress> listener) throws IOException, InterruptedException {
+        Objects.requireNonNull(listener, "listener");
+        Path contentRoot = ArtifactStore.resolve(gameDirectory, contentDirectory(category));
+        int total = files.size();
+        var targets = new ArrayList<Path>(total);
+        for (int i = 1; i <= total; i++) {
+            CurseForgeFile file = files.get(i - 1);
+            ArtifactStore.requirePath(file.fileName());
+            Path target = ArtifactStore.resolve(contentRoot, file.fileName());
+            String url = downloadUrl(file);
+            ModrinthCatalog.requireDownloadHost(url, DOWNLOAD_HOSTS);
+            ArtifactStore.Download download = download(target, url, file);
+            boolean downloaded = store.ensure(download);
+            targets.add(target);
+            listener.accept(new InstallProgress(i, total, target, downloaded));
+        }
+        return List.copyOf(targets);
+    }
+
+    /**
+     * Resolves a project slug to its ID through the search API, checking that
+     * the found project really belongs to the requested class.
+     *
+     * @param category    the class of the project
+     * @param projectSlug the project slug
+     * @return the project metadata
+     * @throws IOException          if the project cannot be found
+     * @throws InterruptedException if the thread is interrupted
+     */
+    private ModJson projectBySlug(String category, String projectSlug)
+            throws IOException, InterruptedException {
+        List<ModJson> mods = searchAll(CLASS_IDS.get(category), projectSlug);
+        if (mods.isEmpty()) {
+            throw new IOException("No CurseForge " + category + " with slug: " + projectSlug);
+        }
+        ModJson mod = mods.get(0);
+        if (mod.classId() != CLASS_IDS.get(category)) {
+            throw new IOException("CurseForge slug " + projectSlug + " is not a " + category);
+        }
+        return mod;
+    }
+
+    /**
      * Fetches every page of the projects search.
      *
      * @param classId the CurseForge class ID
-     * @param slug the optional project slug filter
+     * @param slug    the optional project slug filter
      * @return all matching projects
-     * @throws IOException if a page cannot be read
+     * @throws IOException          if a page cannot be read
      * @throws InterruptedException if the thread is interrupted
      */
     private List<ModJson> searchAll(int classId, String slug)
@@ -336,7 +348,7 @@ final class CurseForgeCatalog {
      *
      * @param projectId the project ID
      * @return all files of the project
-     * @throws IOException if a page cannot be read
+     * @throws IOException          if a page cannot be read
      * @throws InterruptedException if the thread is interrupted
      */
     private List<FileJson> filesAll(long projectId)
@@ -373,7 +385,7 @@ final class CurseForgeCatalog {
     /**
      * A CurseForge search response.
      *
-     * @param data the found projects
+     * @param data       the found projects
      * @param pagination the response pagination
      */
     private record SearchJson(List<ModJson> data, Pagination pagination) {
@@ -382,10 +394,10 @@ final class CurseForgeCatalog {
     /**
      * A CurseForge project from the search response.
      *
-     * @param id the project ID
-     * @param name the project name
-     * @param slug the project slug
-     * @param gameId the game ID
+     * @param id      the project ID
+     * @param name    the project name
+     * @param slug    the project slug
+     * @param gameId  the game ID
      * @param classId the class ID
      */
     private record ModJson(long id, String name, String slug, long gameId, int classId) {
@@ -394,7 +406,7 @@ final class CurseForgeCatalog {
     /**
      * A CurseForge file list response.
      *
-     * @param data the files
+     * @param data       the files
      * @param pagination the response pagination
      */
     private record FilesJson(List<FileJson> data, Pagination pagination) {
@@ -403,16 +415,16 @@ final class CurseForgeCatalog {
     /**
      * A CurseForge file from the file list response.
      *
-     * @param id the file ID
-     * @param modId the ID of the project the file belongs to
-     * @param fileName the file name
-     * @param releaseType the release type ({@code 1}, {@code 2}, or {@code 3})
+     * @param id           the file ID
+     * @param modId        the ID of the project the file belongs to
+     * @param fileName     the file name
+     * @param releaseType  the release type ({@code 1}, {@code 2}, or {@code 3})
      * @param gameVersions the game versions
-     * @param isAvailable whether the file is available
+     * @param isAvailable  whether the file is available
      * @param isServerPack whether the file is a server pack
-     * @param hashes the file hashes
-     * @param fileLength the file size in bytes
-     * @param downloadUrl the direct download URL, or null
+     * @param hashes       the file hashes
+     * @param fileLength   the file size in bytes
+     * @param downloadUrl  the direct download URL, or null
      */
     private record FileJson(long id, long modId, String fileName, Integer releaseType,
                             List<String> gameVersions, boolean isAvailable, boolean isServerPack,
@@ -422,7 +434,7 @@ final class CurseForgeCatalog {
     /**
      * A hash of a CurseForge file.
      *
-     * @param algo the hash algorithm ({@code 1} SHA-1, {@code 2} MD5)
+     * @param algo  the hash algorithm ({@code 1} SHA-1, {@code 2} MD5)
      * @param value the hash value
      */
     private record HashJson(int algo, String value) {
@@ -439,8 +451,8 @@ final class CurseForgeCatalog {
     /**
      * Pagination info returned by paginated CurseForge endpoints.
      *
-     * @param index the 1-based page index
-     * @param pageSize the page size
+     * @param index      the 1-based page index
+     * @param pageSize   the page size
      * @param totalCount the total number of results
      */
     private record Pagination(int index, int pageSize, int totalCount) {

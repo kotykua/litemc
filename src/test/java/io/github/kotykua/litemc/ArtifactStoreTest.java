@@ -31,6 +31,20 @@ class ArtifactStoreTest {
     private URI base;
     private ArtifactStore store;
 
+    private static String hash(byte[] body, String algorithm) throws Exception {
+        return HexFormat.of().formatHex(MessageDigest.getInstance(algorithm).digest(body));
+    }
+
+    private static byte[] bytes(String value) {
+        return value.getBytes(StandardCharsets.UTF_8);
+    }
+
+    private static void assertNoPartFiles(Path directory) throws IOException {
+        try (var files = Files.list(directory)) {
+            assertTrue(files.noneMatch(path -> path.getFileName().toString().endsWith(".part")));
+        }
+    }
+
     @BeforeEach
     void startServer() throws IOException {
         server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
@@ -159,7 +173,9 @@ class ArtifactStoreTest {
         AtomicInteger misses = new AtomicInteger();
         server.createContext("/not-found", exchange -> {
             misses.incrementAndGet();
-            try (exchange) { exchange.sendResponseHeaders(404, -1); }
+            try (exchange) {
+                exchange.sendResponseHeaders(404, -1);
+            }
         });
         Path target = temp.resolve("failure.bin");
         var noFile = ArtifactStore.artifact(target, base.resolve("not-found").toString(), null, null);
@@ -397,19 +413,5 @@ class ArtifactStoreTest {
                 }
             }
         });
-    }
-
-    private static String hash(byte[] body, String algorithm) throws Exception {
-        return HexFormat.of().formatHex(MessageDigest.getInstance(algorithm).digest(body));
-    }
-
-    private static byte[] bytes(String value) {
-        return value.getBytes(StandardCharsets.UTF_8);
-    }
-
-    private static void assertNoPartFiles(Path directory) throws IOException {
-        try (var files = Files.list(directory)) {
-            assertTrue(files.noneMatch(path -> path.getFileName().toString().endsWith(".part")));
-        }
     }
 }

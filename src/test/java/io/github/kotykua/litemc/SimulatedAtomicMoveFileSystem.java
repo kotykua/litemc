@@ -45,6 +45,10 @@ final class SimulatedAtomicMoveFileSystem extends FileSystem {
         provider = new Provider(this);
     }
 
+    private static Path real(Path path) {
+        return path instanceof WrappedPath wrapped ? wrapped.delegate() : path;
+    }
+
     Path wrap(Path path) {
         return path instanceof WrappedPath wrapped ? wrapped : new WrappedPath(this, path);
     }
@@ -264,10 +268,6 @@ final class SimulatedAtomicMoveFileSystem extends FileSystem {
         public String toString() {
             return delegate.toString();
         }
-    }
-
-    private static Path real(Path path) {
-        return path instanceof WrappedPath wrapped ? wrapped.delegate() : path;
     }
 
     static final class Provider extends FileSystemProvider {

@@ -11,8 +11,8 @@ import java.util.regex.PatternSyntaxException;
  * A Minecraft platform: the operating system, its version, and the CPU architecture.
  * Used to evaluate the platform-specific rules found in Minecraft version metadata.
  *
- * @param name OS name in the Minecraft format: {@code windows}, {@code osx}, or {@code linux}
- * @param version OS version string
+ * @param name         OS name in the Minecraft format: {@code windows}, {@code osx}, or {@code linux}
+ * @param version      OS version string
  * @param architecture CPU architecture string (e.g. {@code amd64}, {@code aarch64})
  */
 record Platform(String name, String version, String architecture) {
@@ -42,7 +42,7 @@ record Platform(String name, String version, String architecture) {
      * Matches a value against a regular expression from Minecraft metadata.
      *
      * @param pattern the pattern; {@code null} matches anything
-     * @param actual the actual value
+     * @param actual  the actual value
      * @return whether the pattern matches the value
      * @throws IOException if the pattern is not a valid regular expression
      */
@@ -59,7 +59,7 @@ record Platform(String name, String version, String architecture) {
      * A flag missing from the actual map counts as {@code false}.
      *
      * @param expected expected feature flags; {@code null} matches anything
-     * @param actual actual feature flags
+     * @param actual   actual feature flags
      * @return whether the expected flags are satisfied
      */
     private static boolean matchesFeatures(Map<String, Boolean> expected, Map<String, Boolean> actual) {
@@ -79,7 +79,7 @@ record Platform(String name, String version, String architecture) {
     /**
      * Evaluates a list of Minecraft platform rules for this platform.
      *
-     * @param rules the rules; {@code null} means the entry applies to every platform
+     * @param rules    the rules; {@code null} means the entry applies to every platform
      * @param features feature flags to evaluate (e.g. {@code has_custom_resolution})
      * @return whether this platform is allowed
      * @throws IOException if a rule has an invalid pattern or unknown action

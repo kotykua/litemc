@@ -25,9 +25,13 @@ import java.util.Set;
  * verified by checksum and size before being moved into place atomically.
  */
 final class ArtifactStore {
-    /** How many times a failed download is retried before giving up. */
+    /**
+     * How many times a failed download is retried before giving up.
+     */
     private static final int DOWNLOAD_ATTEMPTS = 3;
-    /** Hosts that LiteLoader downloads may redirect to. */
+    /**
+     * Hosts that LiteLoader downloads may redirect to.
+     */
     private static final Set<String> LITELOADER_HOSTS =
             Set.of("dl.liteloader.com", "redirector.liteloader.com", "repo.mumfrey.com");
     /**
@@ -49,7 +53,7 @@ final class ArtifactStore {
      * matches the download (same checksum and size).
      *
      * @param download the verified source file
-     * @param target the destination
+     * @param target   the destination
      * @throws IOException if the copy fails
      */
     static void mirror(Download download, Path target) throws IOException {
@@ -80,7 +84,7 @@ final class ArtifactStore {
     /**
      * Writes text to the target, atomically replacing any existing file.
      *
-     * @param target the destination
+     * @param target   the destination
      * @param contents the text to write
      * @throws IOException if the write fails
      */
@@ -98,7 +102,7 @@ final class ArtifactStore {
     /**
      * Moves the temporary file onto the target, atomically if possible.
      *
-     * @param temp the temporary file
+     * @param temp   the temporary file
      * @param target the destination
      * @throws IOException if the move fails
      */
@@ -114,7 +118,7 @@ final class ArtifactStore {
      * Checks whether a local file matches a download: it must be a regular
      * file with the expected size and checksum (or, without a checksum, non-empty).
      *
-     * @param file the local file to check
+     * @param file     the local file to check
      * @param download the expected download
      * @return whether the file matches
      * @throws IOException if the file cannot be read
@@ -150,7 +154,7 @@ final class ArtifactStore {
     /**
      * Hashes a file with the given algorithm.
      *
-     * @param file the file to hash
+     * @param file      the file to hash
      * @param algorithm the hash algorithm name
      * @return the lowercase hex digest
      * @throws IOException if the file cannot be read
@@ -209,10 +213,10 @@ final class ArtifactStore {
      * Describes a download with a required checksum: SHA-1, SHA-256, or
      * SHA-512.
      *
-     * @param target where the file is stored
-     * @param url the download URL (HTTPS or loopback HTTP)
+     * @param target   where the file is stored
+     * @param url      the download URL (HTTPS or loopback HTTP)
      * @param checksum the required checksum
-     * @param size the expected size, or null
+     * @param size     the expected size, or null
      * @return the download description
      * @throws IOException if the URL, checksum, or size is invalid
      */
@@ -228,10 +232,10 @@ final class ArtifactStore {
      * Describes a download with an optional MD5, SHA-1, SHA-256, or SHA-512
      * checksum.
      *
-     * @param target where the file is stored
-     * @param url the download URL (HTTPS or loopback HTTP)
+     * @param target   where the file is stored
+     * @param url      the download URL (HTTPS or loopback HTTP)
      * @param checksum the checksum, or null if none is known
-     * @param size the expected size, or null
+     * @param size     the expected size, or null
      * @return the download description
      * @throws IOException if the URL, checksum, or size is invalid
      */
@@ -286,7 +290,7 @@ final class ArtifactStore {
      * Downloads a small text document, sending the given headers with the
      * request, and returns it.
      *
-     * @param uri the document URL
+     * @param uri     the document URL
      * @param headers the request headers
      * @return the response body
      * @throws IOException if the request fails or returns a non-200 status
@@ -318,7 +322,7 @@ final class ArtifactStore {
      * with the given request headers if needed.
      *
      * @param download the download to ensure
-     * @param headers the request headers
+     * @param headers  the request headers
      * @return whether the file was downloaded (false if it was already present)
      * @throws IOException if the download fails
      */
@@ -336,7 +340,7 @@ final class ArtifactStore {
      * Downloads a file, verifying its checksum and size and retrying transient
      * failures, then moves it atomically onto the target.
      *
-     * @param download the download to fetch
+     * @param download     the download to fetch
      * @param verification an extra check run on the downloaded file before it is moved
      * @throws IOException if the download fails after all attempts
      */
@@ -349,8 +353,8 @@ final class ArtifactStore {
      * checksum and size and retrying transient failures, then moves it
      * atomically onto the target.
      *
-     * @param download the download to fetch
-     * @param headers the request headers
+     * @param download     the download to fetch
+     * @param headers      the request headers
      * @param verification an extra check run on the downloaded file before it is moved
      * @throws IOException if the download fails after all attempts
      */
@@ -469,7 +473,7 @@ final class ArtifactStore {
         /**
          * Verifies a downloaded file.
          *
-         * @param file the downloaded temporary file
+         * @param file     the downloaded temporary file
          * @param response the HTTP response that produced the file
          * @throws IOException if the file is not acceptable
          */
@@ -479,10 +483,10 @@ final class ArtifactStore {
     /**
      * A file to download: where it is stored, where it comes from, and how to verify it.
      *
-     * @param target where the file is stored
-     * @param uri the download URL
+     * @param target   where the file is stored
+     * @param uri      the download URL
      * @param checksum the expected checksum (MD5, SHA-1, or SHA-256), or null
-     * @param size the expected size in bytes, or null
+     * @param size     the expected size in bytes, or null
      */
     record Download(Path target, URI uri, String checksum, Long size) {
     }
@@ -499,7 +503,7 @@ final class ArtifactStore {
         /**
          * Creates the failure.
          *
-         * @param uri the failed request URI
+         * @param uri    the failed request URI
          * @param status the HTTP status code
          */
         HttpFailure(URI uri, int status) {

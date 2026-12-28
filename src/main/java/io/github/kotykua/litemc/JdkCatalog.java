@@ -12,7 +12,9 @@ import java.util.Objects;
  * Looks up Eclipse Temurin JDK builds through the Adoptium API.
  */
 final class JdkCatalog {
-    /** The Adoptium API endpoint for the latest JDK assets. */
+    /**
+     * The Adoptium API endpoint for the latest JDK assets.
+     */
     static final String ADOPTIUM_LATEST = "https://api.adoptium.net/v3/assets/latest/";
     /**
      * the shared JSON parser.
@@ -40,7 +42,7 @@ final class JdkCatalog {
     /**
      * Creates a catalog that talks to a custom Adoptium API endpoint (e.g. a mirror).
      *
-     * @param store the artifact store used for HTTP requests
+     * @param store       the artifact store used for HTTP requests
      * @param adoptiumApi the API endpoint
      */
     JdkCatalog(ArtifactStore store, URI adoptiumApi) {
@@ -52,8 +54,8 @@ final class JdkCatalog {
      * Checks that an archive file name matches the requested OS,
      * architecture, and the HotSpot JVM.
      *
-     * @param filename the archive file name
-     * @param os the Adoptium OS token ({@code linux}, {@code mac}, {@code windows})
+     * @param filename     the archive file name
+     * @param os           the Adoptium OS token ({@code linux}, {@code mac}, {@code windows})
      * @param architecture the Adoptium architecture token
      * @return whether the file matches the platform
      */
@@ -94,7 +96,7 @@ final class JdkCatalog {
      * Finds the latest Temurin JDK archive for the given Java major version and platform.
      *
      * @param majorVersion the Java major version (e.g. 17)
-     * @param platform the target platform
+     * @param platform     the target platform
      * @return the matching JDK asset
      * @throws IOException if no matching archive is found
      */
@@ -143,7 +145,7 @@ final class JdkCatalog {
      * A JDK release from the Adoptium API.
      *
      * @param version the release version
-     * @param files the downloadable files of the release
+     * @param files   the downloadable files of the release
      */
     record JdkRelease(@SerializedName("version") String version, @SerializedName("files") List<JdkFile> files) {
     }
@@ -151,9 +153,9 @@ final class JdkCatalog {
     /**
      * A downloadable file of a JDK release.
      *
-     * @param filename the archive file name
+     * @param filename    the archive file name
      * @param downloadUrl the download URL
-     * @param checksum the checksum (e.g. {@code sha256:...})
+     * @param checksum    the checksum (e.g. {@code sha256:...})
      */
     record JdkFile(@SerializedName("filename") String filename,
                    @SerializedName("download_url") String downloadUrl,
@@ -163,10 +165,10 @@ final class JdkCatalog {
     /**
      * The selected JDK archive.
      *
-     * @param version the release version
-     * @param filename the archive file name
+     * @param version     the release version
+     * @param filename    the archive file name
      * @param downloadUrl the download URL
-     * @param sha256 the SHA-256 checksum of the archive
+     * @param sha256      the SHA-256 checksum of the archive
      */
     record JdkAsset(String version, String filename, String downloadUrl, String sha256) {
     }

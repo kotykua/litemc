@@ -21,7 +21,9 @@ import static io.github.kotykua.litemc.Metadata.required;
  * assets, logging config, natives) into the cache and game directories.
  */
 final class Installer {
-    /** How many downloads run in parallel. */
+    /**
+     * How many downloads run in parallel.
+     */
     private static final int PARALLEL_DOWNLOADS = 16;
 
     /**
@@ -44,10 +46,10 @@ final class Installer {
     /**
      * Creates an installer.
      *
-     * @param cache the cache directory holding libraries and assets
-     * @param store the artifact store used for downloads
+     * @param cache     the cache directory holding libraries and assets
+     * @param store     the artifact store used for downloads
      * @param assetsUri the base URI of Minecraft asset objects
-     * @param platform the platform to use when filtering libraries
+     * @param platform  the platform to use when filtering libraries
      */
     Installer(Path cache, ArtifactStore store, URI assetsUri, Platform platform) {
         this.cache = cache;
@@ -60,7 +62,7 @@ final class Installer {
      * Describes a download from a version metadata file entry.
      *
      * @param target where to store the file
-     * @param file the metadata file entry
+     * @param file   the metadata file entry
      * @return the download description
      * @throws IOException if the file entry is invalid
      */
@@ -74,7 +76,7 @@ final class Installer {
      *
      * @param downloads the set of downloads being collected
      * @param libraries the libraries directory
-     * @param file the library file entry
+     * @param file      the library file entry
      * @return the resolved path of the library
      * @throws IOException if a local-only library does not match
      */
@@ -97,7 +99,7 @@ final class Installer {
      *
      * @param downloads the set of downloads being collected
      * @param libraries the libraries directory
-     * @param library the library metadata
+     * @param library   the library metadata
      * @return the resolved path of the library
      * @throws IOException if the coordinate is invalid
      */
@@ -129,7 +131,7 @@ final class Installer {
      * target path.
      *
      * @param downloads the set of downloads being collected
-     * @param file the download to register
+     * @param file      the download to register
      * @throws IOException if metadata conflicts with a previously registered download
      */
     private static void add(Map<Path, ArtifactStore.Download> downloads, ArtifactStore.Download file) throws IOException {
@@ -157,11 +159,11 @@ final class Installer {
     /**
      * Installs a client version into its game directory.
      *
-     * @param client the client metadata
+     * @param client        the client metadata
      * @param gameDirectory the game directory to install into
-     * @param listener notified with progress for each processed file
+     * @param listener      notified with progress for each processed file
      * @return the resulting installation
-     * @throws IOException if an installation step fails
+     * @throws IOException          if an installation step fails
      * @throws InterruptedException if the thread is interrupted
      */
     Installation install(Metadata.Client client, Path gameDirectory, Consumer<InstallProgress> listener)
@@ -173,13 +175,13 @@ final class Installer {
      * Installs a client version into its game directory, using the given
      * vanilla metadata for the client JAR download and the given libraries directory.
      *
-     * @param client the client metadata (possibly merged with loader info)
-     * @param vanilla the vanilla metadata (source of the client JAR download)
-     * @param libraries the libraries directory
+     * @param client        the client metadata (possibly merged with loader info)
+     * @param vanilla       the vanilla metadata (source of the client JAR download)
+     * @param libraries     the libraries directory
      * @param gameDirectory the game directory to install into
-     * @param listener notified with progress for each processed file
+     * @param listener      notified with progress for each processed file
      * @return the resulting installation
-     * @throws IOException if an installation step fails
+     * @throws IOException          if an installation step fails
      * @throws InterruptedException if the thread is interrupted
      */
     Installation install(Metadata.Client client, Metadata.Client vanilla, Path libraries,
@@ -296,9 +298,9 @@ final class Installer {
      * an optional trusted SHA-1 sidecar.
      *
      * @param downloads the downloads to run
-     * @param total the total number of downloads (for progress reporting)
-     * @param listener notified with progress for each processed file
-     * @throws IOException if a download fails
+     * @param total     the total number of downloads (for progress reporting)
+     * @param listener  notified with progress for each processed file
+     * @throws IOException          if a download fails
      * @throws InterruptedException if the thread is interrupted
      */
     private void fetchAll(Iterable<ArtifactStore.Download> downloads, int total, Consumer<InstallProgress> listener)
@@ -327,7 +329,7 @@ final class Installer {
     /**
      * The result of fetching one download.
      *
-     * @param path the downloaded file path
+     * @param path       the downloaded file path
      * @param downloaded whether the file was downloaded (true) or already present (false)
      */
     private record FetchResult(Path path, boolean downloaded) {
@@ -337,7 +339,7 @@ final class Installer {
      * An asset to mirror alongside the downloaded object.
      *
      * @param download the downloaded asset object
-     * @param target where to mirror it
+     * @param target   where to mirror it
      */
     private record AssetMirror(ArtifactStore.Download download, Path target) {
     }

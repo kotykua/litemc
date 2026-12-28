@@ -6,17 +6,17 @@ import java.util.Objects;
 /**
  * A downloadable file of a CurseForge project.
  *
- * @param id file ID
- * @param modId the ID of the project the file belongs to
- * @param fileName file name
- * @param releaseType release type ({@code release}, {@code beta}, or {@code alpha}), or null
+ * @param id           file ID
+ * @param modId        the ID of the project the file belongs to
+ * @param fileName     file name
+ * @param releaseType  release type ({@code release}, {@code beta}, or {@code alpha}), or null
  * @param gameVersions the game versions the file supports
- * @param isAvailable whether the file is available for download
+ * @param isAvailable  whether the file is available for download
  * @param isServerPack whether the file is a server pack
- * @param downloadUrl direct download URL, or null when it must be resolved through the API
- * @param sha1 SHA-1 checksum of the file, or null when not provided
- * @param md5 MD5 checksum of the file, or null when SHA-1 is not provided
- * @param size file size in bytes, or null when not provided
+ * @param downloadUrl  direct download URL, or null when it must be resolved through the API
+ * @param sha1         SHA-1 checksum of the file, or null when not provided
+ * @param md5          MD5 checksum of the file, or null when SHA-1 is not provided
+ * @param size         file size in bytes, or null when not provided
  */
 public record CurseForgeFile(long id, long modId, String fileName, String releaseType,
                              List<String> gameVersions, boolean isAvailable, boolean isServerPack,

@@ -29,6 +29,52 @@ class InstallerTest {
     private byte[] index;
     private byte[] jar;
 
+    private static String sha1(byte[] bytes) throws Exception {
+        return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-1").digest(bytes));
+    }
+
+    private static Installation.Layout layout(Installation installation) throws Exception {
+        var field = Installation.class.getDeclaredField("layout");
+        field.setAccessible(true);
+        return (Installation.Layout) field.get(installation);
+    }
+
+    private static Metadata.Client client(String id) {
+        return new Metadata.Client(id, "release", "Main", null, null, List.of(), null, null, null, null, null);
+    }
+
+    private static Metadata.Client withJava(Metadata.Client c, int n) {
+        return new Metadata.Client(c.id(), c.type(), c.mainClass(), c.downloads(), c.assetIndex(), c.libraries(), c.logging(), new Metadata.JavaVersion(n), c.arguments(), c.minecraftArguments(), c.inheritsFrom());
+    }
+
+    private static Metadata.Client withDownloads(Metadata.Client c, Map<String, Metadata.FileEntry> v) {
+        return new Metadata.Client(c.id(), c.type(), c.mainClass(), v, c.assetIndex(), c.libraries(), c.logging(), c.javaVersion(), c.arguments(), c.minecraftArguments(), c.inheritsFrom());
+    }
+
+    private static Metadata.Client withLibraries(Metadata.Client c, List<Metadata.Library> v) {
+        return new Metadata.Client(c.id(), c.type(), c.mainClass(), c.downloads(), c.assetIndex(), v, c.logging(), c.javaVersion(), c.arguments(), c.minecraftArguments(), c.inheritsFrom());
+    }
+
+    private static Metadata.Client withAssetIndex(Metadata.Client c, Metadata.AssetIndex v) {
+        return new Metadata.Client(c.id(), c.type(), c.mainClass(), c.downloads(), v, c.libraries(), c.logging(), c.javaVersion(), c.arguments(), c.minecraftArguments(), c.inheritsFrom());
+    }
+
+    private static HttpServer server() throws IOException {
+        HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.start();
+        return server;
+    }
+
+    private static URI uri(HttpServer s, String path) {
+        return URI.create("http://127.0.0.1:" + s.getAddress().getPort() + path);
+    }
+
+    private static void respond(com.sun.net.httpserver.HttpExchange x, byte[] b) throws IOException {
+        x.sendResponseHeaders(200, b.length);
+        x.getResponseBody().write(b);
+        x.close();
+    }
+
     @BeforeEach
     void start() throws Exception {
         server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
@@ -63,7 +109,8 @@ class InstallerTest {
         var library = new Metadata.Library("com.example:remote:1", null, null, null, null, null,
                 sha1Remote, (long) remote.length);
 
-        Installation installed = stub.install(client(List.of(library)), temp.resolve("game-default"), p -> {});
+        Installation installed = stub.install(client(List.of(library)), temp.resolve("game-default"), p -> {
+        });
 
         Path target = temp.resolve("cache/libraries/com/example/remote/1/remote-1.jar");
         assertArrayEquals(remote, Files.readAllBytes(target));
@@ -87,7 +134,8 @@ class InstallerTest {
                 "a".repeat(40), 1L);
 
         IOException failure = assertThrows(IOException.class,
-                () -> stub.install(client(List.of(library)), temp.resolve("game-explode"), p -> {}));
+                () -> stub.install(client(List.of(library)), temp.resolve("game-explode"), p -> {
+                }));
 
         assertEquals("Failed to prepare Minecraft files", failure.getMessage());
         assertInstanceOf(IllegalStateException.class, failure.getCause());
@@ -118,7 +166,8 @@ class InstallerTest {
                 Map.of("natives-64", new Metadata.FileEntry(null, "native.jar", sha1(Files.readAllBytes(nativeJar)), 6L, null))),
                 null, Map.of("linux", "natives-${arch}"), null, null, null, null);
 
-        Installation installed = installer().install(client(List.of(library)), temp.resolve("game"), p -> {});
+        Installation installed = installer().install(client(List.of(library)), temp.resolve("game"), p -> {
+        });
 
         Installation.Layout layout = layout(installed);
         assertEquals(1, layout.natives().size());
@@ -140,7 +189,8 @@ class InstallerTest {
                 List.of(), null, null, null, null, null);
         Path game = temp.resolve("game");
 
-        Installation installed = installer().install(client, game, p -> {});
+        Installation installed = installer().install(client, game, p -> {
+        });
 
         assertEquals("resource", Files.readString(game.resolve("resources/pack/a.txt")));
         assertEquals(game.resolve("resources").toAbsolutePath().normalize(),
@@ -158,7 +208,8 @@ class InstallerTest {
                 List.of(), null, null, null, null, null);
 
         IOException failure = assertThrows(IOException.class,
-                () -> installer().install(client, temp.resolve("bad-game"), p -> {}));
+                () -> installer().install(client, temp.resolve("bad-game"), p -> {
+                }));
 
         assertTrue(failure.getMessage().contains("Could not download"), failure.getMessage());
     }
@@ -187,7 +238,8 @@ class InstallerTest {
                 null, Map.of("linux", "natives-${arch}"), null, null, null, null);
 
         Installer.MissingInstallerOutput failure = assertInstanceOf(Installer.MissingInstallerOutput.class,
-                assertThrows(IOException.class, () -> installer().install(client(List.of(library)), temp.resolve("game"), p -> {})));
+                assertThrows(IOException.class, () -> installer().install(client(List.of(library)), temp.resolve("game"), p -> {
+                })));
         assertTrue(failure.getMessage().contains("did not produce"));
     }
 
@@ -198,7 +250,8 @@ class InstallerTest {
         Files.writeString(artifact, "local artifact");
         var library = new Metadata.Library("com.example:local:1", null, null, null, null, null, null, null);
 
-        Installation installed = installer().install(client(List.of(library)), temp.resolve("game"), p -> {});
+        Installation installed = installer().install(client(List.of(library)), temp.resolve("game"), p -> {
+        });
 
         assertTrue(layout(installed).classpath().stream().anyMatch(path -> path.toAbsolutePath().normalize()
                 .equals(artifact.toAbsolutePath().normalize())));
@@ -213,7 +266,8 @@ class InstallerTest {
         var library = new Metadata.Library("com.example:remote:1", null, null, null, null,
                 base.resolve("repo").toString(), null, null);
 
-        Installation installed = installer().install(client(List.of(library)), temp.resolve("game"), p -> {});
+        Installation installed = installer().install(client(List.of(library)), temp.resolve("game"), p -> {
+        });
 
         Path downloaded = temp.resolve("cache/libraries/com/example/remote/1/remote-1.jar");
         assertArrayEquals(artifact, Files.readAllBytes(downloaded));
@@ -248,16 +302,19 @@ class InstallerTest {
     void installRejectsMissingRequiredAndMalformedMetadataBeforeDownloading() throws Exception {
         Installer installer = bareInstaller();
         assertTrue(assertThrows(IOException.class, () -> installer.install(new Metadata.Client(
-                "v", "release", null, Map.of(), null, List.of(), null, null, null, null, null), temp.resolve("game"), p -> {}))
+                "v", "release", null, Map.of(), null, List.of(), null, null, null, null, null), temp.resolve("game"), p -> {
+        }))
                 .getMessage().contains("main class"));
         assertTrue(assertThrows(IOException.class, () -> installer.install(withLibraries(client("v"), List.of(
-                new Metadata.Library("com.example:thing:1", null,
-                        List.of(new Metadata.Rule("maybe", null, null)), null, null, null, null, null))),
-                temp.resolve("game"), p -> {})).getMessage().contains("Unknown Minecraft rule action"));
+                        new Metadata.Library("com.example:thing:1", null,
+                                List.of(new Metadata.Rule("maybe", null, null)), null, null, null, null, null))),
+                temp.resolve("game"), p -> {
+                })).getMessage().contains("Unknown Minecraft rule action"));
 
         Metadata.Library missingOutput = new Metadata.Library("optifine:OptiFine:1", null, null, null, null, null, null, null);
         assertInstanceOf(Installer.MissingInstallerOutput.class, assertThrows(IOException.class,
-                () -> installer.install(withLibraries(client("v"), List.of(missingOutput)), temp.resolve("game"), p -> {})));
+                () -> installer.install(withLibraries(client("v"), List.of(missingOutput)), temp.resolve("game"), p -> {
+                })));
 
         Metadata.FileEntry artifact = new Metadata.FileEntry("http://127.0.0.1/a", "same.jar",
                 "0000000000000000000000000000000000000000", 1L, null);
@@ -266,7 +323,8 @@ class InstallerTest {
         var first = new Metadata.Library("a:b:1", new Metadata.LibraryDownloads(artifact, null), null, null, null, null, null, null);
         var second = new Metadata.Library("a:b:2", new Metadata.LibraryDownloads(conflicting, null), null, null, null, null, null, null);
         assertTrue(assertThrows(IOException.class, () -> installer.install(withLibraries(client("v"), List.of(first, second)),
-                temp.resolve("game"), p -> {})).getMessage().contains("Conflicting metadata"));
+                temp.resolve("game"), p -> {
+                })).getMessage().contains("Conflicting metadata"));
     }
 
     @Test
@@ -286,7 +344,8 @@ class InstallerTest {
                             "0000000000000000000000000000000000000000", 1L, null)));
             IOException failure = assertThrows(IOException.class, () -> new Installer(temp.resolve("cache"),
                     new ArtifactStore(java.net.http.HttpClient.newHttpClient()), uri(server, "/assets/"),
-                    new Platform("linux", "1", "amd64")).install(c, temp.resolve("game"), p -> {}));
+                    new Platform("linux", "1", "amd64")).install(c, temp.resolve("game"), p -> {
+            }));
             assertTrue(failure.getMessage().contains("Invalid asset checksum"));
         } finally {
             server.stop(0);
@@ -302,12 +361,14 @@ class InstallerTest {
             server.createContext("/index", exchange -> respond(exchange, index));
             server.createContext("/client", exchange -> respond(exchange, jar));
             var c = withAssetIndex(withDownloads(client("v"), Map.of("client", new Metadata.FileEntry(
-                    uri(server, "/client").toString(), null, sha1(jar), (long) jar.length, null))),
+                            uri(server, "/client").toString(), null, sha1(jar), (long) jar.length, null))),
                     new Metadata.AssetIndex("idx", uri(server, "/index").toString(), sha1(index), (long) index.length));
             IllegalStateException marker = new IllegalStateException("listener failed");
             IllegalStateException thrown = assertThrows(IllegalStateException.class, () -> new Installer(temp.resolve("cache"),
                     new ArtifactStore(java.net.http.HttpClient.newHttpClient()), uri(server, "/assets/"),
-                    new Platform("linux", "1", "amd64")).install(c, temp.resolve("game"), p -> { throw marker; }));
+                    new Platform("linux", "1", "amd64")).install(c, temp.resolve("game"), p -> {
+                throw marker;
+            }));
             assertSame(marker, thrown);
         } finally {
             server.stop(0);
@@ -401,10 +462,6 @@ class InstallerTest {
         });
     }
 
-    private static String sha1(byte[] bytes) throws Exception {
-        return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-1").digest(bytes));
-    }
-
     private Installer installer() {
         return new Installer(temp.resolve("cache"), new ArtifactStore(HttpClient.newHttpClient()),
                 base.resolve("assets/"), new Platform("linux", "1", "amd64"));
@@ -417,38 +474,8 @@ class InstallerTest {
                 libraries, null, null, null, null, null);
     }
 
-    private static Installation.Layout layout(Installation installation) throws Exception {
-        var field = Installation.class.getDeclaredField("layout");
-        field.setAccessible(true);
-        return (Installation.Layout) field.get(installation);
-    }
-
     private Installer bareInstaller() {
         return new Installer(temp.resolve("cache"), new ArtifactStore(java.net.http.HttpClient.newHttpClient()),
                 URI.create("http://127.0.0.1/assets/"), new Platform("linux", "1", "amd64"));
-    }
-    private static Metadata.Client client(String id) {
-        return new Metadata.Client(id, "release", "Main", null, null, List.of(), null, null, null, null, null);
-    }
-    private static Metadata.Client withJava(Metadata.Client c, int n) {
-        return new Metadata.Client(c.id(), c.type(), c.mainClass(), c.downloads(), c.assetIndex(), c.libraries(), c.logging(), new Metadata.JavaVersion(n), c.arguments(), c.minecraftArguments(), c.inheritsFrom());
-    }
-    private static Metadata.Client withDownloads(Metadata.Client c, Map<String, Metadata.FileEntry> v) {
-        return new Metadata.Client(c.id(), c.type(), c.mainClass(), v, c.assetIndex(), c.libraries(), c.logging(), c.javaVersion(), c.arguments(), c.minecraftArguments(), c.inheritsFrom());
-    }
-    private static Metadata.Client withLibraries(Metadata.Client c, List<Metadata.Library> v) {
-        return new Metadata.Client(c.id(), c.type(), c.mainClass(), c.downloads(), c.assetIndex(), v, c.logging(), c.javaVersion(), c.arguments(), c.minecraftArguments(), c.inheritsFrom());
-    }
-    private static Metadata.Client withAssetIndex(Metadata.Client c, Metadata.AssetIndex v) {
-        return new Metadata.Client(c.id(), c.type(), c.mainClass(), c.downloads(), v, c.libraries(), c.logging(), c.javaVersion(), c.arguments(), c.minecraftArguments(), c.inheritsFrom());
-    }
-    private static HttpServer server() throws IOException {
-        HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
-        server.start();
-        return server;
-    }
-    private static URI uri(HttpServer s, String path) { return URI.create("http://127.0.0.1:" + s.getAddress().getPort() + path); }
-    private static void respond(com.sun.net.httpserver.HttpExchange x, byte[] b) throws IOException {
-        x.sendResponseHeaders(200, b.length); x.getResponseBody().write(b); x.close();
     }
 }

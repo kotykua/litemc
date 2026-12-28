@@ -5,10 +5,10 @@ import java.util.Objects;
 /**
  * A CurseForge project.
  *
- * @param id project ID
- * @param name project name
- * @param slug project slug
- * @param gameId the CurseForge game ID (Minecraft is 432)
+ * @param id      project ID
+ * @param name    project name
+ * @param slug    project slug
+ * @param gameId  the CurseForge game ID (Minecraft is 432)
  * @param classId the CurseForge class ID of the project
  */
 public record CurseForgeProject(String id, String name, String slug, long gameId, long classId) {
