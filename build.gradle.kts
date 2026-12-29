@@ -6,14 +6,12 @@ plugins {
 }
 
 group = "io.github.kotykua"
-// Дозволяє перевизначити версію через командний рядок: ./gradlew publish -PreleaseVersion=1.0.0
 version = findProperty("releaseVersion")?.toString() ?: "1.0-SNAPSHOT"
 
 java {
     toolchain {
         languageVersion.set(JavaLanguageVersion.of(17))
     }
-    // Зайві рядки видалено, оскільки плагін maven-publish робить це автоматично
 }
 
 repositories {
@@ -48,7 +46,6 @@ tasks.jacocoTestReport {
     }
 }
 
-// Налаштування Javadoc для уникнення помилок лінтера на Java 17+ (опціонально, але рекомендовано)
 tasks.withType<Javadoc>().configureEach {
     (options as StandardJavadocDocletOptions).apply {
         addBooleanOption("html5", true)
@@ -57,10 +54,7 @@ tasks.withType<Javadoc>().configureEach {
 }
 
 mavenPublishing {
-    // Автоматичний реліз після завантаження (валидація + публікація)
     publishToMavenCentral(automaticRelease = true)
-
-    // Підписання артефактів GPG ключем
     signAllPublications()
 
     coordinates("io.github.kotykua", "litemc", version.toString())
@@ -69,7 +63,6 @@ mavenPublishing {
         name.set("LiteMC")
         description.set("A Java library for Minecraft: Java Edition launchers. Install vanilla and modded clients into isolated game directories.")
         inceptionYear.set("2026")
-
         url.set("https://github.com/kotykua/litemc")
 
         licenses {
@@ -100,7 +93,9 @@ sonar {
     properties {
         property("sonar.projectKey", "kotykua_litemc")
         property("sonar.organization", "kotykua")
-        // Вказуємо SonarQube, де брати XML-звіт JaCoCo для відображення coverage
-        property("sonar.coverage.jacoco.xmlReportPaths", "${layout.buildDirectory.get().asFile}/reports/jacoco/test/jacocoTestReport.xml")
+        property(
+            "sonar.coverage.jacoco.xmlReportPaths",
+            "${layout.buildDirectory.get().asFile}/reports/jacoco/test/jacocoTestReport.xml"
+        )
     }
 }
