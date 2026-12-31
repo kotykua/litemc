@@ -762,6 +762,65 @@ public final class MinecraftLauncher {
     }
 
     /**
+     * Installs a modpack (.mrpack) from a local file path into the game
+     * directory: the client and loaders the pack depends on are installed
+     * from the pack index, then the pack files and overrides are deployed
+     * into the same directory.
+     *
+     * @param pack          the .mrpack file path
+     * @param gameDirectory the game directory to install into
+     * @return the modpack installation
+     * @throws IOException if the file is not a .mrpack archive or installation fails
+     * @throws InterruptedException if the thread is interrupted
+     */
+    public ModpackInstallation installModpack(Path pack, Path gameDirectory)
+            throws IOException, InterruptedException {
+        return installModpack(pack, gameDirectory, progress -> {
+        });
+    }
+
+    /**
+     * Installs a modpack (.mrpack) from a local file path into the game
+     * directory, reporting progress through the listener.
+     *
+     * @param pack          the .mrpack file path
+     * @param gameDirectory the game directory to install into
+     * @param listener     receives progress updates during installation
+     * @return the modpack installation
+     * @throws IOException if the file is not a .mrpack archive or installation fails
+     * @throws InterruptedException if the thread is interrupted
+     */
+    public ModpackInstallation installModpack(Path pack, Path gameDirectory,
+                                              Consumer<InstallProgress> listener)
+            throws IOException, InterruptedException {
+        return installModpack(pack, gameDirectory, listener, true);
+    }
+
+    /**
+     * Installs a modpack (.mrpack) from a local file path into the game
+     * directory, reporting progress through the listener and choosing
+     * whether optional files are installed.
+     *
+     * @param pack                the .mrpack file path
+     * @param gameDirectory        the game directory to install into
+     * @param listener             receives progress updates during installation
+     * @param includeOptionalFiles whether files marked optional are installed
+     * @return the modpack installation
+     * @throws IOException if the file is not a .mrpack archive or installation fails
+     * @throws InterruptedException if the thread is interrupted
+     */
+    public ModpackInstallation installModpack(Path pack, Path gameDirectory,
+                                              Consumer<InstallProgress> listener, boolean includeOptionalFiles)
+            throws IOException, InterruptedException {
+        Objects.requireNonNull(pack, "pack");
+        Objects.requireNonNull(listener, "listener");
+        Path file = localMrpack(pack);
+        MrpackIndex index = ModrinthCatalog.indexOf(file);
+        Path directory = gamePath(gameDirectory);
+        return deployPack(file, index, null, directory, listener, includeOptionalFiles);
+    }
+
+    /**
      * Installs a released modpack version into the game directory.
      *
      * @param packVersion      the version holding the .mrpack file
@@ -805,11 +864,33 @@ public final class MinecraftLauncher {
                 pack.sha1() != null ? pack.sha1() : pack.sha512(),
                 pack.size()));
         MrpackIndex index = ModrinthCatalog.indexOf(target);
+        return deployPack(target, index, minecraftVersion, directory, listener, includeOptionalFiles);
+    }
 
+    /**
+     * Runs the modpack installation cycle from a pack archive and its index:
+     * the client and loaders the pack depends on are installed first, then the
+     * pack files and overrides are deployed into the same directory.
+     *
+     * @param pack                  the .mrpack archive
+     * @param index                 the validated pack index
+     * @param requestedMinecraft    the Minecraft version the caller asked for,
+     *                              or null to take the pack's own dependency
+     * @param directory             the normalized game directory
+     * @param listener              receives progress updates during installation
+     * @param includeOptionalFiles  whether files marked optional are installed
+     * @return the modpack installation
+     * @throws IOException          if validation or installation fails
+     * @throws InterruptedException if the thread is interrupted
+     */
+    private ModpackInstallation deployPack(Path pack, MrpackIndex index, String requestedMinecraft,
+                                           Path directory, Consumer<InstallProgress> listener,
+                                           boolean includeOptionalFiles)
+            throws IOException, InterruptedException {
         String minecraft = index.dependencies().get("minecraft");
-        if (!minecraftVersion.equals(minecraft)) {
+        if (requestedMinecraft != null && !requestedMinecraft.equals(minecraft)) {
             throw new IOException("Modpack " + index.name() + " requires Minecraft " + minecraft
-                    + ", requested " + minecraftVersion);
+                    + ", requested " + requestedMinecraft);
         }
         Installation installation = install(minecraft, directory, listener);
         var loaderDependencies = Stream.of("forge", "neoforge", "fabric-loader", "quilt-loader")
@@ -822,8 +903,24 @@ public final class MinecraftLauncher {
             installation = install(loader(dependency), minecraft,
                     index.dependencies().get(dependency), directory, listener);
         }
-        List<Path> files = modrinth.installFiles(index, target, directory, listener, includeOptionalFiles);
+        List<Path> files = modrinth.installFiles(index, pack, directory, listener, includeOptionalFiles);
         return new ModpackInstallation(installation, index, files);
+    }
+
+    /**
+     * Validates a local .mrpack file path.
+     *
+     * @param pack the modpack archive path
+     * @return the normalized archive path
+     * @throws IOException if the file is missing or not a .mrpack archive
+     */
+    private static Path localMrpack(Path pack) throws IOException {
+        Path file = pack.toAbsolutePath().normalize();
+        if (!Files.isRegularFile(file)
+                || !file.getFileName().toString().toLowerCase(Locale.ROOT).endsWith(".mrpack")) {
+            throw new IOException("Modpack file not found: " + file);
+        }
+        return file;
     }
 
     /**
