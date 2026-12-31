@@ -173,16 +173,19 @@ final class CurseForgeCatalog {
     }
 
     /**
-     * Lists CurseForge projects of the given class.
+     * Lists CurseForge projects of the given class, optionally filtering by
+     * a search query matched against project names and slugs.
      *
      * @param category the class
+     * @param query    the optional search query, or null to list all projects
      * @return the projects
      * @throws IOException          if the search request fails
      * @throws InterruptedException if the thread is interrupted
      */
-    List<CurseForgeProject> projects(String category) throws IOException, InterruptedException {
+    List<CurseForgeProject> projects(String category, String query)
+            throws IOException, InterruptedException {
         requireCategory(category);
-        List<ModJson> mods = searchAll(CLASS_IDS.get(category), null);
+        List<ModJson> mods = searchAll(CLASS_IDS.get(category), null, query);
         var projects = new ArrayList<CurseForgeProject>(mods.size());
         for (ModJson mod : mods) {
             if (mod == null || mod.name() == null || mod.slug() == null) {
@@ -192,6 +195,18 @@ final class CurseForgeCatalog {
                     mod.gameId(), mod.classId()));
         }
         return List.copyOf(projects);
+    }
+
+    /**
+     * Lists CurseForge projects of the given class.
+     *
+     * @param category the class
+     * @return the projects
+     * @throws IOException          if the search request fails
+     * @throws InterruptedException if the thread is interrupted
+     */
+    List<CurseForgeProject> projects(String category) throws IOException, InterruptedException {
+        return projects(category, null);
     }
 
     /**
@@ -301,7 +316,7 @@ final class CurseForgeCatalog {
      */
     private ModJson projectBySlug(String category, String projectSlug)
             throws IOException, InterruptedException {
-        List<ModJson> mods = searchAll(CLASS_IDS.get(category), projectSlug);
+        List<ModJson> mods = searchAll(CLASS_IDS.get(category), projectSlug, null);
         if (mods.isEmpty()) {
             throw new IOException("No CurseForge " + category + " with slug: " + projectSlug);
         }
@@ -315,19 +330,22 @@ final class CurseForgeCatalog {
     /**
      * Fetches every page of the projects search.
      *
-     * @param classId the CurseForge class ID
-     * @param slug    the optional project slug filter
+     * @param classId     the CurseForge class ID
+     * @param slug        the optional project slug filter
+     * @param searchFilter the optional search query filter
      * @return all matching projects
      * @throws IOException          if a page cannot be read
      * @throws InterruptedException if the thread is interrupted
      */
-    private List<ModJson> searchAll(int classId, String slug)
+    private List<ModJson> searchAll(int classId, String slug, String searchFilter)
             throws IOException, InterruptedException {
         var all = new ArrayList<ModJson>();
         int index = 1;
         while (true) {
             String url = apiEndpoint + "mods/search?gameId=" + GAME_ID + "&classId=" + classId
                     + (slug == null ? "" : "&slug=" + URLEncoder.encode(slug, StandardCharsets.UTF_8))
+                    + (searchFilter == null || searchFilter.isBlank() ? "" : "&searchFilter="
+                        + URLEncoder.encode(searchFilter, StandardCharsets.UTF_8))
                     + "&index=" + index + "&pageSize=" + PAGE_SIZE;
             SearchJson response = Metadata.parse(store.readText(URI.create(url), headers()), SearchJson.class, url);
             if (response.data() == null || response.data().isEmpty()) {

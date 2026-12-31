@@ -416,11 +416,30 @@ final class ModrinthCatalog {
      * @throws InterruptedException if the thread is interrupted
      */
     List<ModrinthProject> projects(String category) throws IOException, InterruptedException {
+        return projects(category, null);
+    }
+
+    /**
+     * Lists Modrinth projects of the given category, optionally filtering by
+     * a search query matched against project titles and slugs.
+     *
+     * @param category the category
+     * @param query    the optional search query, or null to list all projects
+     * @return the projects
+     * @throws IOException          if the search request fails
+     * @throws InterruptedException if the thread is interrupted
+     */
+    List<ModrinthProject> projects(String category, String query)
+            throws IOException, InterruptedException {
         requireCategory(category);
-        URI url = URI.create(apiEndpoint + "search?limit=64&facets="
+        var url = new StringBuilder(apiEndpoint + "search?limit=64&facets="
                 + URLEncoder.encode("[[" + "\"project_type:" + category + "\"" + "]]", StandardCharsets.UTF_8));
-        String json = store.readText(url);
-        SearchResult result = Metadata.parse(json, SearchResult.class, url.toString());
+        if (query != null && !query.isBlank()) {
+            url.append("&q=").append(URLEncoder.encode(query, StandardCharsets.UTF_8));
+        }
+        URI searchUrl = URI.create(url.toString());
+        String json = store.readText(searchUrl);
+        SearchResult result = Metadata.parse(json, SearchResult.class, searchUrl.toString());
         if (result.hits() == null) {
             throw new IOException("Modrinth search returned no projects");
         }

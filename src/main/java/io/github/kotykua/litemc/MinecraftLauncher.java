@@ -494,7 +494,22 @@ public final class MinecraftLauncher {
      * @throws InterruptedException if the thread is interrupted
      */
     public List<ModrinthProject> modrinthProjects(String category) throws IOException, InterruptedException {
-        return modrinth.projects(ModrinthCatalog.requireCategory(category));
+        return modrinthProjects(category, null);
+    }
+
+    /**
+     * Lists Modrinth projects of the given category, optionally filtering
+     * by a search query matched against project titles and slugs.
+     *
+     * @param category the category
+     * @param query    the optional search query, or null to list all projects
+     * @return the projects
+     * @throws IOException          if the Modrinth search fails
+     * @throws InterruptedException if the thread is interrupted
+     */
+    public List<ModrinthProject> modrinthProjects(String category, String query)
+            throws IOException, InterruptedException {
+        return modrinth.projects(ModrinthCatalog.requireCategory(category), query);
     }
 
     /**
@@ -582,8 +597,24 @@ public final class MinecraftLauncher {
      * @throws InterruptedException if the thread is interrupted
      */
     public List<CurseForgeProject> curseForgeProjects(String category) throws IOException, InterruptedException {
+        return curseForgeProjects(category, null);
+    }
+
+    /**
+     * Lists CurseForge projects of the given class, optionally filtering by
+     * a search query matched against project names and slugs.
+     *
+     * @param category the class ({@code mod}, {@code modpack}, {@code resourcepack},
+     *                 {@code shader}, {@code world}, or {@code datapack})
+     * @param query    the optional search query, or null to list all projects
+     * @return the projects
+     * @throws IOException          if the search request fails
+     * @throws InterruptedException if the thread is interrupted
+     */
+    public List<CurseForgeProject> curseForgeProjects(String category, String query)
+            throws IOException, InterruptedException {
         Objects.requireNonNull(category, "category");
-        return curseForge.projects(CurseForgeCatalog.requireCategory(category));
+        return curseForge.projects(CurseForgeCatalog.requireCategory(category), query);
     }
 
     /**
