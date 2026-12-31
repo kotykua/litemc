@@ -898,6 +898,149 @@ class MinecraftLauncherTest {
     }
 
     @Test
+    void installModpackFromLocalFileRunsFullCycle() throws Exception {
+        startServer();
+        serveVanilla();
+        byte[] mod = "sodium".getBytes(StandardCharsets.UTF_8);
+        byte[] override = "override".getBytes(StandardCharsets.UTF_8);
+        file("/files/sodium.jar", mod);
+        var index = Map.of(
+                "formatVersion", 1,
+                "game", "minecraft",
+                "versionId", "packid",
+                "name", "Test Pack",
+                "files", List.of(Map.of(
+                        "path", "mods/sodium.jar",
+                        "hashes", Map.of("sha1", sha1(mod), "sha512", sha512(mod)),
+                        "downloads", List.of(base.resolve("files/sodium.jar").toString()),
+                        "fileSize", (long) mod.length)),
+                "dependencies", Map.of("minecraft", "test"));
+        byte[] pack = mrpackZip(new Gson().toJson(index), Map.of("overrides/structure.txt", override));
+        Path packFile = temp.resolve("pack.mrpack");
+        Files.write(packFile, pack);
+
+        var launcher = modrinthLauncher(temp.resolve("cache"));
+        var progress = new ArrayList<InstallProgress>();
+        ModpackInstallation installed = launcher.installModpack(packFile, temp.resolve("game"), progress::add);
+        assertEquals(new VersionInfo("test", "release", 17), installed.installation().version());
+        assertEquals(temp.resolve("game").toAbsolutePath().normalize(), installed.installation().gameDirectory());
+        assertEquals("packid", installed.index().versionId());
+        assertEquals(Map.of("minecraft", "test"), installed.index().dependencies());
+        assertEquals(2, installed.files().size());
+        assertEquals(temp.resolve("game/mods/sodium.jar"), installed.files().get(0));
+        assertArrayEquals(mod, Files.readAllBytes(installed.files().get(0)));
+        assertEquals(temp.resolve("game/structure.txt"), installed.files().get(1));
+        assertArrayEquals(override, Files.readAllBytes(installed.files().get(1)));
+        assertFalse(progress.isEmpty());
+        assertFalse(Files.exists(temp.resolve("cache/modpacks")), "local pack must not be copied into the cache");
+    }
+
+    @Test
+    void installModpackFromLocalFileInstallsLoaderDependency() throws Exception {
+        startServer();
+        serveVanilla();
+        byte[] mod = "sodium".getBytes(StandardCharsets.UTF_8);
+        file("/files/sodium.jar", mod);
+        var index = Map.of(
+                "formatVersion", 1,
+                "game", "minecraft",
+                "versionId", "packid",
+                "name", "Test Pack",
+                "files", List.of(Map.of(
+                        "path", "mods/sodium.jar",
+                        "hashes", Map.of("sha1", sha1(mod), "sha512", sha512(mod)),
+                        "downloads", List.of(base.resolve("files/sodium.jar").toString()),
+                        "fileSize", (long) mod.length)),
+                "dependencies", Map.of("minecraft", "test", "fabric-loader", "0.16.14"));
+        byte[] pack = mrpackZip(new Gson().toJson(index), Map.of());
+        Path packFile = temp.resolve("pack.mrpack");
+        Files.write(packFile, pack);
+        routes.put("/fabric/test",
+                "[{\"loader\":{\"version\":\"0.16.14\"}}]".getBytes(StandardCharsets.UTF_8));
+        Path profile = temp.resolve("cache").resolve("metadata/FABRIC/test/0.16.14.json");
+        Files.createDirectories(profile.getParent());
+        String artifactPath = "fixture/linux/2.0/linux-2.0.jar";
+        byte[] artifact = Fixture.archive(Map.of());
+        file("/maven/" + artifactPath, artifact);
+        file("/maven/" + artifactPath + ".sha1", sha1(artifact).getBytes(StandardCharsets.UTF_8));
+        Files.writeString(profile, new Gson().toJson(Map.of(
+                "id", "loader-test", "inheritsFrom", "test",
+                "mainClass", TinyClient.class.getName(),
+                "libraries", List.of(Map.of("name", "fixture:linux:2.0",
+                        "url", base.resolve("maven/").toString())))));
+
+        var launcher = modrinthLauncher(temp.resolve("cache"));
+        ModpackInstallation installed = launcher.installModpack(packFile, temp.resolve("game"));
+        assertEquals(new VersionInfo("loader-test", "release", 17), installed.installation().version());
+        assertEquals(1, installed.files().size());
+        assertEquals(temp.resolve("game/mods/sodium.jar"), installed.files().get(0));
+        assertArrayEquals(mod, Files.readAllBytes(installed.files().get(0)));
+    }
+
+    @Test
+    void installModpackFromLocalFileSkipsOptionalFiles() throws Exception {
+        startServer();
+        serveVanilla();
+        byte[] mod = "sodium".getBytes(StandardCharsets.UTF_8);
+        byte[] optional = "optional".getBytes(StandardCharsets.UTF_8);
+        file("/files/sodium.jar", mod);
+        file("/files/optional.txt", optional);
+        var index = Map.of(
+                "formatVersion", 1,
+                "game", "minecraft",
+                "versionId", "packid",
+                "name", "Test Pack",
+                "files", List.of(Map.of(
+                                "path", "mods/sodium.jar",
+                                "hashes", Map.of("sha1", sha1(mod), "sha512", sha512(mod)),
+                                "downloads", List.of(base.resolve("files/sodium.jar").toString()),
+                                "fileSize", (long) mod.length),
+                        Map.of(
+                                "path", "optional.txt",
+                                "hashes", Map.of("sha1", sha1(optional), "sha512", sha512(optional)),
+                                "env", Map.of("client", "optional"),
+                                "downloads", List.of(base.resolve("files/optional.txt").toString()),
+                                "fileSize", (long) optional.length)),
+                "dependencies", Map.of("minecraft", "test"));
+        byte[] pack = mrpackZip(new Gson().toJson(index), Map.of());
+        Path packFile = temp.resolve("pack.mrpack");
+        Files.write(packFile, pack);
+
+        var launcher = modrinthLauncher(temp.resolve("cache"));
+        ModpackInstallation installed = launcher.installModpack(packFile, temp.resolve("game"), progress -> {
+        }, false);
+        assertEquals(1, installed.files().size());
+        assertFalse(Files.exists(temp.resolve("game/optional.txt")));
+    }
+
+    @Test
+    void installModpackFromLocalFileRejectsMissingAndInvalidFiles() throws Exception {
+        startServer();
+        serveVanilla();
+        var launcher = modrinthLauncher(temp.resolve("cache"));
+        IOException missing = assertThrows(IOException.class,
+                () -> launcher.installModpack(temp.resolve("missing.mrpack"), temp.resolve("game")));
+        assertTrue(missing.getMessage().contains("Modpack file not found"));
+
+        Path notAPack = temp.resolve("pack.zip");
+        Files.write(notAPack, new byte[0]);
+        IOException extension = assertThrows(IOException.class,
+                () -> launcher.installModpack(notAPack, temp.resolve("game")));
+        assertTrue(extension.getMessage().contains("Modpack file not found"));
+
+        assertThrows(NullPointerException.class, () -> launcher.installModpack(null, temp.resolve("game")));
+        assertThrows(NullPointerException.class,
+                () -> launcher.installModpack(temp.resolve("pack.mrpack"), temp.resolve("game"), null));
+
+        byte[] broken = mrpackZip("{}", Map.of());
+        Path packFile = temp.resolve("broken.mrpack");
+        Files.write(packFile, broken);
+        IOException failure = assertThrows(IOException.class,
+                () -> launcher.installModpack(packFile, temp.resolve("game")));
+        assertTrue(failure.getMessage().contains("Unsupported modpack format version"));
+    }
+
+    @Test
     void installModpackInstallsFabricLoaderFromDependencies() throws Exception {
         startServer();
         serveVanilla();

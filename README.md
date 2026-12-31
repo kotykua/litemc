@@ -138,6 +138,17 @@ OptiFine builds are discovered via BMCLAPI with server-checksum verification. Yo
 
 Browse and install mods, resource packs, data packs, shaders, and modpacks from Modrinth. The library automatically places files in the correct game folders based on content type. Modpack installation (.mrpack files) handles dependency resolution, loader installation, and file deployment.
 
+A local `.mrpack` archive can be installed directly by its path — the full cycle installs the Minecraft client
+and the pack's loader dependency (Forge, NeoForge, Fabric, or Quilt) first, then deploys the pack files and
+overrides into the same game directory:
+
+```java
+Path pack = Path.of("packs/test-pack.mrpack");
+ModpackInstallation installed = launcher.installModpack(pack, gameDirectory, progress::add);
+```
+
+Optional pack files can be skipped with `launcher.installModpack(pack, gameDirectory, listener, false)`.
+
 Content categories and their target folders:
 - `mod` → `mods/`
 - `resourcepack` → `resourcepacks/`
