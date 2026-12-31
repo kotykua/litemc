@@ -683,6 +683,16 @@ class MinecraftLauncherTest {
     }
 
     @Test
+    void modrinthProjectsPassesSearchQuery() throws Exception {
+        startServer();
+        routes.put("/modrinth/search", json(Map.of("hits", List.of(Map.of(
+                "project_id", "AANobbMI", "project_type", "mod", "slug", "sodium", "title", "Sodium")))));
+        var launcher = modrinthLauncher(temp.resolve("cache"));
+        var projects = launcher.modrinthProjects("mod", "sodium");
+        assertEquals(List.of(new ModrinthProject("AANobbMI", "sodium", "Sodium", "mod")), projects);
+    }
+
+    @Test
     void modrinthVersionsFiltersByExactMinecraftVersion() throws Exception {
         startServer();
         var version = Map.of("id", "Q5eO2uNw", "version_number", "mc1.20.1-0.5.13", "version_type", "release",
@@ -774,6 +784,16 @@ class MinecraftLauncherTest {
         var projects = launcher.curseForgeProjects("mod");
         assertEquals(List.of(new CurseForgeProject("238222", "Sodium", "sodium", 432, 6)), projects);
         assertThrows(IllegalArgumentException.class, () -> launcher.curseForgeProjects("worldloader"));
+    }
+
+    @Test
+    void curseForgeProjectsPassesSearchQuery() throws Exception {
+        startServer();
+        routes.put("/curseforge/mods/search", json(Map.of("data", List.of(Map.of(
+                "id", 238222, "name", "Sodium", "slug", "sodium", "gameId", 432, "classId", 6)))));
+        var launcher = curseforgeLauncher(temp.resolve("cache"));
+        var projects = launcher.curseForgeProjects("mod", "sodium");
+        assertEquals(List.of(new CurseForgeProject("238222", "Sodium", "sodium", 432, 6)), projects);
     }
 
     @Test

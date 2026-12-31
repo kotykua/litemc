@@ -129,6 +129,28 @@ class ModrinthCatalogTest {
         catalog.projects("shader");
         assertNotNull(query.get());
         assertTrue(query.get().contains("project_type:shader"));
+        assertFalse(query.get().contains("q="), query.get());
+    }
+
+    @Test
+    void requestIncludesSearchQuery() throws Exception {
+        var query = new AtomicReference<String>();
+        server.createContext("/search", exchange -> {
+            try (exchange) {
+                query.set(exchange.getRequestURI().getQuery());
+                byte[] body = "{\"hits\":[]}".getBytes(UTF_8);
+                exchange.sendResponseHeaders(200, body.length);
+                exchange.getResponseBody().write(body);
+            }
+        });
+
+        catalog.projects("mod", "sodium");
+        assertNotNull(query.get());
+        assertTrue(query.get().contains("q=sodium"), query.get());
+        assertTrue(query.get().contains("project_type:mod"), query.get());
+
+        catalog.projects("mod", "   ");
+        assertFalse(query.get().contains("q="), query.get());
     }
 
     @Test

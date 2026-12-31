@@ -126,6 +126,29 @@ class CurseForgeCatalogTest {
         assertNotNull(query.get());
         assertTrue(query.get().contains("gameId=432"), query.get());
         assertTrue(query.get().contains("classId=6552"), query.get());
+        assertFalse(query.get().contains("searchFilter="), query.get());
+    }
+
+    @Test
+    void requestIncludesSearchQuery() throws Exception {
+        var query = new AtomicReference<String>();
+        server.createContext("/mods/search", exchange -> {
+            try (exchange) {
+                query.set(exchange.getRequestURI().getQuery());
+                byte[] body = "{\"data\":[]}".getBytes(UTF_8);
+                exchange.sendResponseHeaders(200, body.length);
+                exchange.getResponseBody().write(body);
+            }
+        });
+
+        catalog.projects("mod", "sodium");
+        assertNotNull(query.get());
+        assertTrue(query.get().contains("searchFilter=sodium"), query.get());
+        assertTrue(query.get().contains("gameId=432"), query.get());
+        assertTrue(query.get().contains("classId=6"), query.get());
+
+        catalog.projects("mod", "   ");
+        assertFalse(query.get().contains("searchFilter="), query.get());
     }
 
     @Test
