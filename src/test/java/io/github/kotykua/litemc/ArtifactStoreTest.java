@@ -18,7 +18,6 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HexFormat;
 import java.util.List;
-import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -79,7 +78,7 @@ class ArtifactStoreTest {
         assertEquals(root.resolve("a/b.jar"), ArtifactStore.resolve(root, "a/b.jar"));
         for (String bad : new String[]{null, "", ".", "a/./b", "../b", "a/../b", "/absolute", "a//b",
                 "a\\b", "C:/file", "a\u0000b"}) {
-            assertThrows(IOException.class, () -> ArtifactStore.resolve(root, bad), String.valueOf(bad));
+            assertThrows(IOException.class, () -> ArtifactStore.resolve(root, bad), bad);
         }
     }
 

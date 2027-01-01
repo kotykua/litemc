@@ -16,14 +16,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.MessageDigest;
-import java.util.ArrayList;
-import java.util.Collections;
-import java.util.EnumMap;
-import java.util.HashMap;
-import java.util.HexFormat;
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Map;
+import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 import java.util.jar.Attributes;
@@ -536,7 +529,7 @@ class MinecraftLauncherTest {
         assertThrows(NullPointerException.class,
                 () -> launcher.install(Loader.FABRIC, "1.20.1", "1.0", temp.resolve("game"), null));
         assertThrows(NullPointerException.class,
-                () -> launcher.installOptiFine((OptiFineVersion) null, temp.resolve("game")));
+                () -> launcher.installOptiFine(null, temp.resolve("game")));
         assertThrows(NullPointerException.class,
                 () -> launcher.installOptiFine(new OptiFineVersion("1.20.1", "HD_U", "I6", null, null),
                         temp.resolve("game"), null));

@@ -5,11 +5,7 @@ import java.net.URI;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Map;
-import java.util.Objects;
-import java.util.Set;
+import java.util.*;
 import java.util.function.Consumer;
 
 /**
@@ -330,8 +326,8 @@ final class CurseForgeCatalog {
     /**
      * Fetches every page of the projects search.
      *
-     * @param classId     the CurseForge class ID
-     * @param slug        the optional project slug filter
+     * @param classId      the CurseForge class ID
+     * @param slug         the optional project slug filter
      * @param searchFilter the optional search query filter
      * @return all matching projects
      * @throws IOException          if a page cannot be read
@@ -345,7 +341,7 @@ final class CurseForgeCatalog {
             String url = apiEndpoint + "mods/search?gameId=" + GAME_ID + "&classId=" + classId
                     + (slug == null ? "" : "&slug=" + URLEncoder.encode(slug, StandardCharsets.UTF_8))
                     + (searchFilter == null || searchFilter.isBlank() ? "" : "&searchFilter="
-                        + URLEncoder.encode(searchFilter, StandardCharsets.UTF_8))
+                    + URLEncoder.encode(searchFilter, StandardCharsets.UTF_8))
                     + "&index=" + index + "&pageSize=" + PAGE_SIZE;
             SearchJson response = Metadata.parse(store.readText(URI.create(url), headers()), SearchJson.class, url);
             if (response.data() == null || response.data().isEmpty()) {

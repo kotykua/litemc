@@ -201,7 +201,7 @@ class CurseForgeCatalogTest {
         assertEquals("sodium-1.20.1.jar", file.fileName());
         assertNull(file.downloadUrl());
         assertEquals(sha1(data), file.sha1());
-        assertEquals((long) data.length, file.size());
+        assertEquals(data.length, file.size());
     }
 
     @Test

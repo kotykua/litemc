@@ -1,7 +1,7 @@
 package io.github.kotykua.litemc;
 
-import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Assumptions;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
@@ -15,14 +15,10 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermission;
 import java.util.ArrayList;
-import java.util.Set;
-import java.util.concurrent.ExecutionException;
 import java.util.Collections;
 import java.util.List;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import java.util.concurrent.Future;
-import java.util.concurrent.TimeUnit;
+import java.util.Set;
+import java.util.concurrent.*;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -157,7 +153,7 @@ class MicrosoftAccountTest {
             browserClient.send(HttpRequest.newBuilder(hit).GET().build(), HttpResponse.BodyHandlers.ofString());
 
             ExecutionException failure = assertThrows(ExecutionException.class, () -> future.get(30, TimeUnit.SECONDS));
-            assertTrue(failure.getCause() instanceof IOException);
+            assertInstanceOf(IOException.class, failure.getCause());
             Throwable root = failure.getCause();
             while (root.getCause() != null) {
                 root = root.getCause();
@@ -245,7 +241,7 @@ class MicrosoftAccountTest {
             browserClient.send(HttpRequest.newBuilder(hit).GET().build(), HttpResponse.BodyHandlers.ofString());
 
             ExecutionException failure = assertThrows(ExecutionException.class, () -> future.get(30, TimeUnit.SECONDS));
-            assertTrue(failure.getCause() instanceof IOException);
+            assertInstanceOf(IOException.class, failure.getCause());
             assertTrue(failure.getCause().getMessage().contains("does not own Minecraft"));
         } finally {
             executor.shutdownNow();
@@ -374,7 +370,7 @@ class MicrosoftAccountTest {
             while (root.getCause() != null) {
                 root = root.getCause();
             }
-            assertTrue(root instanceof IOException, String.valueOf(root));
+            assertInstanceOf(IOException.class, root, String.valueOf(root));
             assertTrue(root.getMessage().contains("returned no code"), root.getMessage());
         } finally {
             executor.shutdownNow();
@@ -393,7 +389,7 @@ class MicrosoftAccountTest {
         try {
             awaitStage(progress, MicrosoftLoginProgress.Stage.WAITING_FOR_AUTHORIZATION);
             ExecutionException failure = assertThrows(ExecutionException.class, () -> future.get(30, TimeUnit.SECONDS));
-            assertTrue(failure.getCause() instanceof IOException);
+            assertInstanceOf(IOException.class, failure.getCause());
             assertTrue(failure.getCause().getMessage().contains("Timed out waiting for Microsoft authorization"),
                     failure.getCause().getMessage());
         } finally {
@@ -452,7 +448,7 @@ class MicrosoftAccountTest {
             browserClient.send(HttpRequest.newBuilder(hit).GET().build(), HttpResponse.BodyHandlers.ofString());
 
             ExecutionException failure = assertThrows(ExecutionException.class, () -> future.get(30, TimeUnit.SECONDS));
-            assertTrue(failure.getCause() instanceof IOException);
+            assertInstanceOf(IOException.class, failure.getCause());
             assertTrue(failure.getCause().getMessage().contains("failed with HTTP 500"),
                     failure.getCause().getMessage());
         } finally {
@@ -495,7 +491,7 @@ class MicrosoftAccountTest {
             browserClient.send(HttpRequest.newBuilder(hit).GET().build(), HttpResponse.BodyHandlers.ofString());
 
             ExecutionException failure = assertThrows(ExecutionException.class, () -> future.get(30, TimeUnit.SECONDS));
-            assertTrue(failure.getCause() instanceof IOException);
+            assertInstanceOf(IOException.class, failure.getCause());
             assertTrue(failure.getCause().getMessage().contains("failed with HTTP 500"),
                     failure.getCause().getMessage());
         } finally {
@@ -522,7 +518,7 @@ class MicrosoftAccountTest {
             browserClient.send(HttpRequest.newBuilder(hit).GET().build(), HttpResponse.BodyHandlers.ofString());
 
             ExecutionException failure = assertThrows(ExecutionException.class, () -> future.get(30, TimeUnit.SECONDS));
-            assertTrue(failure.getCause() instanceof IOException);
+            assertInstanceOf(IOException.class, failure.getCause());
             assertTrue(failure.getCause().getMessage().contains("invalid_grant"),
                     failure.getCause().getMessage());
         } finally {
@@ -547,7 +543,7 @@ class MicrosoftAccountTest {
             browserClient.send(HttpRequest.newBuilder(hit).GET().build(), HttpResponse.BodyHandlers.ofString());
 
             ExecutionException failure = assertThrows(ExecutionException.class, () -> future.get(30, TimeUnit.SECONDS));
-            assertTrue(failure.getCause() instanceof IOException);
+            assertInstanceOf(IOException.class, failure.getCause());
             assertTrue(failure.getCause().getMessage().contains("Invalid Microsoft response"),
                     failure.getCause().getMessage());
         } finally {

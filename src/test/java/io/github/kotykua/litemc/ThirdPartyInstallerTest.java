@@ -3,20 +3,16 @@ package io.github.kotykua.litemc;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
-import java.io.ByteArrayOutputStream;
+import javax.tools.ToolProvider;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
-import java.io.File;
-import java.io.FileOutputStream;
-import java.util.jar.Attributes;
-import java.util.jar.Manifest;
-import javax.tools.ToolProvider;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Map;
+import java.util.jar.Attributes;
 import java.util.jar.JarEntry;
 import java.util.jar.JarOutputStream;
-import java.util.zip.ZipFile;
+import java.util.jar.Manifest;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -372,7 +368,7 @@ class ThirdPartyInstallerTest {
             var method = ThirdPartyInstaller.class.getDeclaredMethod("java");
             method.setAccessible(true);
             Path executable = (Path) method.invoke(null);
-            assertTrue(executable.getFileName().toString().equals("java.exe"), executable.toString());
+            assertEquals("java.exe", executable.getFileName().toString(), executable.toString());
         } finally {
             System.setProperty("os.name", original);
         }

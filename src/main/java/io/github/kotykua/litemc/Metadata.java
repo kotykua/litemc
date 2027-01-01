@@ -1,10 +1,6 @@
 package io.github.kotykua.litemc;
 
-import com.google.gson.Gson;
-import com.google.gson.GsonBuilder;
-import com.google.gson.JsonElement;
-import com.google.gson.JsonParseException;
-import com.google.gson.Strictness;
+import com.google.gson.*;
 
 import java.io.IOException;
 import java.nio.file.Files;
